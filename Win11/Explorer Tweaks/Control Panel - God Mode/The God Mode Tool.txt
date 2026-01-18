@@ -1,0 +1,7 @@
+This is The God Mode Tool.txt
+
+It is a collection of all the apps in the Control Menu.
+
+
+
+just create a folder or a shortcut named:  {ED7BA470-8E54-465E-825C-99712043E01C} And save it.
