@@ -1,7 +1,11 @@
-This is The God Mode Tool.txt
+This is The  "God Mode Tool"  of Windows
 
 It is a collection of all the apps in the Control Menu.
 
 
+# Create a folder named:
+    AdvancedTools.{ED7BA470-8E54-465E-825C-99712043E01C} 
 
-just create a folder or a shortcut named:  {ED7BA470-8E54-465E-825C-99712043E01C} And save it.
+Ref:
+https://www.tomsguide.com/amp/how-to/how-to-enable-god-mode-in-windows
+GodMode.{ED7BA470-8E54-465E-825C-99712043E01C} 
