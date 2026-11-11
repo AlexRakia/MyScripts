@@ -1,0 +1,31 @@
+Windows Registry Editor Version 5.00
+
+; ===== File Explorer basics =====
+
+; Show file extensions for known file types
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced]
+"HideFileExt"=dword:00000000
+
+; Show hidden files, folders, and drives
+"Hidden"=dword:00000001
+
+; Show protected operating system files
+"ShowSuperHidden"=dword:00000001
+
+; Open File Explorer to "This PC" instead of Quick access (1 = This PC, 2 = Quick access)
+"LaunchTo"=dword:00000001
+
+; Quick access: stop showing recently used files
+"ShowRecent"=dword:00000000
+
+; Quick access: stop showing frequently used folders
+"ShowFrequent"=dword:00000000
+
+; Stop OneDrive "sync provider notifications" nags in Explorer
+"ShowSyncProviderNotifications"=dword:00000000
+
+; ===== Search and UI noise =====
+
+; Disable Bing/web suggestions in the Explorer search box
+[HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer]
+"DisableSearchBoxSuggestions"=dword:00000001
