@@ -1,0 +1,7 @@
+Windows Registry Editor Version 5.00
+
+; Removes the menu entry added by NewTerminalWindowHere - System.reg
+[-HKEY_CLASSES_ROOT\Directory\shell\OpenCmdHere]
+[-HKEY_CLASSES_ROOT\Drive\shell\OpenCmdHere]
+[-HKEY_LOCAL_MACHINE\SOFTWARE\Classes\Directory\shell\OpenCmdHere]
+[-HKEY_LOCAL_MACHINE\SOFTWARE\Classes\Drive\shell\OpenCmdHere]

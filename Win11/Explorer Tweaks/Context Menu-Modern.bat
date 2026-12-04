@@ -1,6 +1,13 @@
 @Echo off
 
+reg.exe query "HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}" >nul 2>&1
+if errorlevel 1 (
+    echo The modern context menu is already active.
+    pause
+    exit /b 0
+)
 reg.exe delete "HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}" /f
+if errorlevel 1 goto FAILED
 
 title Explorer Restart Options
 echo.
@@ -38,5 +45,10 @@ goto END
 echo.
 echo Done.
 pause
+exit /b 0
 
-timeout 5
+:FAILED
+echo.
+echo Failed to change the registry. Nothing else was done.
+pause
+exit /b 1

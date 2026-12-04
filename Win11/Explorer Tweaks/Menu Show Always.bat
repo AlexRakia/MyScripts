@@ -1,6 +1,7 @@
 @Echo off
 
 reg.exe add "HKCU\Software\Classes\CLSID\{d93e505e-5eb6-4824-971a-afb6e41f2ae6}\InprocServer32" /f /ve
+if errorlevel 1 goto FAILED
 
 title Explorer Restart Options
 echo.
@@ -38,5 +39,10 @@ goto END
 echo.
 echo Done.
 pause
+exit /b 0
 
-timeout 5
+:FAILED
+echo.
+echo Failed to change the registry. Nothing else was done.
+pause
+exit /b 1

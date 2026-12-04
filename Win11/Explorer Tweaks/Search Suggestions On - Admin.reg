@@ -1,0 +1,9 @@
+Windows Registry Editor Version 5.00
+
+; NEEDS ADMIN (the Policies key is protected), but changes only one account:
+; the one the import runs under. If you elevate with a different admin
+; account, that account is changed instead of yours.
+; Restores web suggestions in search (Windows default).
+
+[HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer]
+"DisableSearchBoxSuggestions"=-

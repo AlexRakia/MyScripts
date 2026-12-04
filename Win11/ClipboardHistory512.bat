@@ -16,14 +16,13 @@ if /i "%SIZE%"=="undo" (
     goto :restart
 )
 
-rem Validate: 1..512
-set /a N=%SIZE% 2>nul
-if %N% LSS 1 goto :bad
-if %N% GTR 512 goto :bad
+rem Validate: digits only (no leading zero), 1..512
+set SIZE| findstr /r /c:"^SIZE=[1-9][0-9]*$" >nul || goto :bad
+if %SIZE% GTR 512 goto :bad
 
 reg add "%KEY%" /v EnableClipboardHistory /t REG_DWORD /d 1 /f >nul || goto :fail
-reg add "%KEY%" /v MaximumHistorySize /t REG_DWORD /d %N% /f >nul || goto :fail
-echo Clipboard history limit set to %N% items.
+reg add "%KEY%" /v MaximumHistorySize /t REG_DWORD /d %SIZE% /f >nul || goto :fail
+echo Clipboard history limit set to %SIZE% items.
 
 :restart
 choice /c YN /m "Restart now for the change to take effect"

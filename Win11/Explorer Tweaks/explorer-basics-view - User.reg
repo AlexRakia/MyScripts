@@ -1,0 +1,29 @@
+Windows Registry Editor Version 5.00
+
+; USER LEVEL. Shows hidden AND protected system files and changes Quick access.
+; Undo: explorer-basics-view-undo - User.reg
+
+; ===== File Explorer basics =====
+
+; Show file extensions for known file types
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced]
+"HideFileExt"=dword:00000000
+
+; Show hidden files, folders, and drives
+"Hidden"=dword:00000001
+
+; Show protected operating system files
+"ShowSuperHidden"=dword:00000001
+
+; Open File Explorer to "This PC" instead of Quick access (1 = This PC, 2 = Quick access)
+"LaunchTo"=dword:00000001
+
+; Stop OneDrive "sync provider notifications" nags in Explorer
+"ShowSyncProviderNotifications"=dword:00000000
+
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer]
+; Quick access: stop showing recently used files
+"ShowRecent"=dword:00000000
+
+; Quick access: stop showing frequently used folders
+"ShowFrequent"=dword:00000000
