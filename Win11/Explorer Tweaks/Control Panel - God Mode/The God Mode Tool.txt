@@ -1,11 +1,15 @@
-This is The  "God Mode Tool"  of Windows
+The "God Mode Tool" of Windows
 
-It is a collection of all the apps in the Control Menu.
+It is a single folder that lists all the settings found in the Control Panel.
 
+# Create a folder with this name:
+    GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}
 
-# Create a folder named:
-    AdvancedTools.{ED7BA470-8E54-465E-825C-99712043E01C} 
+The part before the dot is your choice, for example:
+    AdvancedTools.{ED7BA470-8E54-465E-825C-99712043E01C}
+
+The part in braces must stay exactly as written.
+To remove it, delete the folder.
 
 Ref:
 https://www.tomsguide.com/amp/how-to/how-to-enable-god-mode-in-windows
-GodMode.{ED7BA470-8E54-465E-825C-99712043E01C} 

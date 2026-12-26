@@ -1,0 +1,18 @@
+Windows Registry Editor Version 5.00
+
+; Restores the Windows defaults (not necessarily your previous settings)
+; for explorer-basics-view - User.reg
+
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced]
+"HideFileExt"=dword:00000001
+"Hidden"=dword:00000002
+"ShowSuperHidden"=dword:00000000
+"LaunchTo"=-
+"ShowSyncProviderNotifications"=-
+; Left over from the earlier version of the tweak file
+"ShowRecent"=-
+"ShowFrequent"=-
+
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer]
+"ShowRecent"=-
+"ShowFrequent"=-
