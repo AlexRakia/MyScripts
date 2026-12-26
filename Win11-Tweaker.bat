@@ -5,8 +5,8 @@ color 0B
 
 :: =====================================================================
 ::  SELF-CONTAINED Windows 11 tweak menu. No other files are needed.
-::  Run it as a normal user. System-level items ask for admin only when
-::  you pick them, by re-launching this same file elevated with an action.
+::  Selections are queued and applied together only when you choose E.
+::  System-level items ask for admin only at apply time, once.
 :: =====================================================================
 
 set "CV=HKCU\Software\Microsoft\Windows\CurrentVersion"
@@ -27,24 +27,25 @@ set "HKCR_COPY=HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Copy to..."
 set "HKCR_MOVE=HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Move to..."
 set "STORE_ID=9MSSGKG348SP"
 set "PKG=MicrosoftWindows.Client.WebExperience"
-set "KEYS=123456789CLWIKSNMDPGAUX"
+set "KEYS=123456789CLWIKSNMDPGAUXEZ"
+set "QLIST="
+set "QSYS="
+set "QCOUNT=0"
+set "ERRMSG="
 
-:: Direct-action mode (used by elevation, or Win11-Tweaker.bat <ACT>)
-if not "%~1"=="" (
-    call :SHOW_STATES
-    call :RUN_ACTION %~1
-    call :ASK_RESTART
-    pause
-    exit /b 0
-)
+if /i "%~1"=="--elevated" goto ELEVATED
+if not "%~1"=="" goto DIRECT
+
+call :INIT_LABELS
+call :SHOW_STATES
 
 :MENU
-call :SHOW_STATES
 cls
 echo =====================================================================
 echo              WINDOWS 11 - ONE-FILE TWEAK MENU
 echo =====================================================================
-echo   [x] = applied     [ ] = not applied
+echo   [x] = applied     [ ] = not applied     (preview includes pending)
+echo   Pick as many as you like; nothing changes until you choose E.
 echo.
 echo   --- CLUTTER (your account only) ---
 echo    1. %S1% Shrink taskbar search box to an icon
@@ -66,136 +67,209 @@ echo    K. %SK% Remove / reinstall the Web Experience Pack (News, Weather)
 echo    P. Clipboard history limit (currently: %CLIP_STATE%)
 echo    G. God Mode folder (instructions)
 echo.
-echo   --- SYSTEM-WIDE (asks for admin only when selected) ---
+echo   --- SYSTEM-WIDE (admin is asked once, at apply time) ---
 echo    S. %SS% Turn off web suggestions in search
 echo    N. %SN% Add "New Terminal Window Here" to folders and drives
 echo    M. %SM% Add "Copy to..." and "Move to..." context menu entries
 echo    D. %SD% Disable Widgets for the whole PC by policy
 echo.
 echo   --- BULK ---
-echo    A. Apply all seven clutter fixes
-echo    U. Undo everything - back to Windows defaults
+echo    A. Queue all seven clutter fixes
+echo    U. Queue undo everything - back to Windows defaults
+echo    E. Apply queued changes now (%QCOUNT% pending)
+echo    Z. Clear queued changes
 echo    X. Exit
 echo.
+if %QCOUNT% GTR 0 call :SHOW_MENU_PENDING
 if defined ERRMSG echo   %ERRMSG%
 set "ERRMSG="
-choice /c 123456789CLWIKSNMDPGAUX /n /m "Your choice: "
+choice /c 123456789CLWIKSNMDPGAUXEZ /n /m "Your choice: "
 set "PICK=%errorlevel%"
 if %PICK%==0 goto QUIT
 if %PICK%==255 goto QUIT
 set /a IDX=PICK-1
 call set "ACT=%%KEYS:~%IDX%,1%%"
-if /i "%ACT%"=="X" goto QUIT
-set "CHANGED="
-call :RUN_ACTION %ACT%
-if errorlevel 1 goto MENU
-if defined CHANGED call :ASK_RESTART
+if /i "%ACT%"=="X" goto QUIT_PENDING
+if /i "%ACT%"=="E" goto MENU_APPLY
+if /i "%ACT%"=="Z" goto MENU_CLEAR
+call :QUEUE_ACTION %ACT%
 goto MENU
+
+:MENU_APPLY
+if %QCOUNT%==0 (
+    echo Nothing is pending.
+    pause
+    goto MENU
+)
+call :APPLY_NOW
+goto MENU
+
+:MENU_CLEAR
+set "QLIST="
+set "QSYS="
+set "QCOUNT=0"
+call :SHOW_STATES
+echo Pending changes cleared.
+pause
+goto MENU
+
+:QUIT_PENDING
+if %QCOUNT%==0 goto QUIT
+echo.
+echo You have %QCOUNT% pending change(s) that have not been applied.
+choice /c YN /n /m "Apply them now? [Y/N]: "
+if errorlevel 255 goto QUIT
+if errorlevel 2 goto QUIT
+call :APPLY_NOW
 
 :QUIT
 endlocal
 exit /b 0
 
-:: =====================================================================
-::  ACTIONS
-:: =====================================================================
-:RUN_ACTION
-goto ACT_%1
-
-:ACT_1
-if "%S1%"=="[x]" (call :RESTORE_1) else (call :APPLY_1)
-exit /b 0
-:ACT_2
-if "%S2%"=="[x]" (call :RESTORE_2) else (call :APPLY_2)
-exit /b 0
-:ACT_3
-if "%S3%"=="[x]" (call :RESTORE_3) else (call :APPLY_3)
-exit /b 0
-:ACT_4
-if "%S4%"=="[x]" (call :RESTORE_4) else (call :APPLY_4)
-exit /b 0
-:ACT_5
-if "%S5%"=="[x]" (call :RESTORE_5) else (call :APPLY_5)
-exit /b 0
-:ACT_6
-if "%S6%"=="[x]" (call :RESTORE_6) else (call :APPLY_6)
-exit /b 0
-:ACT_7
-if "%S7%"=="[x]" (call :RESTORE_7) else (call :APPLY_7)
+:: Direct-action mode: Win11-Tweaker.bat <ACT>
+:DIRECT
+call :SHOW_STATES
+call :QUEUE_ACTION %~1
+if %QCOUNT% GTR 0 call :APPLY_NOW
+pause
 exit /b 0
 
-:ACT_8
-if "%S8%"=="[x]" goto ACT_8_OFF
-reg add "%CLSID_CLASSIC%\InprocServer32" /f /ve >nul 2>&1
-if errorlevel 1 (
-    set "ERRMSG=Windows refused a registry change. Nothing else was done."
-    exit /b 1
-)
-set "CHANGED=1"
-exit /b 0
-:ACT_8_OFF
-call :DEL_KEY "%CLSID_CLASSIC%"
-exit /b 0
-
-:ACT_9
-if "%S9%"=="[x]" (call :DEL "%ADV%" AlwaysShowMenus) else (call :SET "%ADV%" AlwaysShowMenus 1)
-exit /b 0
-
-:ACT_C
-if "%SC%"=="[x]" (call :RESTORE_C) else (call :APPLY_C)
-exit /b 0
-
-:ACT_L
-if "%SL%"=="[x]" (call :DEL "%ADV%" TaskbarAl) else (call :SET "%ADV%" TaskbarAl 0)
-exit /b 0
-
-:ACT_I
-if "%SI%"=="[x]" (call :RESTORE_I) else (call :APPLY_I)
-exit /b 0
-
-:ACT_W
-if "%SW%"=="[x]" (call :SET "%ADV%" TaskbarDa 1) else (call :SET "%ADV%" TaskbarDa 0)
-if errorlevel 1 (
-    echo Windows blocked this setting. Change it in Settings ^> Personalization ^> Taskbar ^> Widgets.
-    pause
-)
-exit /b 0
-
-:ACT_K
-if "%SK%"=="[x]" goto ACT_K_REMOVE
-goto ACT_K_REINSTALL
-:ACT_K_REMOVE
+:: Elevated child process: Win11-Tweaker.bat --elevated <CMD> [CMD ...]
+:ELEVATED
+call :SHOW_STATES
+shift
+:ELEVATED_LOOP
+if "%~1"=="" goto ELEVATED_END
+call :DO_CMD %~1
+shift
+goto ELEVATED_LOOP
+:ELEVATED_END
+if defined ERRMSG echo   %ERRMSG%
 echo.
-echo This removes the Web Experience Pack (Weather, News, Stocks) for %USERNAME%.
+pause
+exit /b 0
+
+:: =====================================================================
+::  QUEUING
+:: =====================================================================
+
+:QUEUE_ACTION
+goto QA_%1
+
+:QA_1
+call :TOGGLE APPLY_1 RESTORE_1 S1 0
+exit /b 0
+:QA_2
+call :TOGGLE APPLY_2 RESTORE_2 S2 0
+exit /b 0
+:QA_3
+call :TOGGLE APPLY_3 RESTORE_3 S3 0
+exit /b 0
+:QA_4
+call :TOGGLE APPLY_4 RESTORE_4 S4 0
+exit /b 0
+:QA_5
+call :TOGGLE APPLY_5 RESTORE_5 S5 0
+exit /b 0
+:QA_6
+call :TOGGLE APPLY_6 RESTORE_6 S6 0
+exit /b 0
+:QA_7
+call :TOGGLE APPLY_7 RESTORE_7 S7 0
+exit /b 0
+:QA_8
+call :TOGGLE APPLY_8 RESTORE_8 S8 0
+exit /b 0
+:QA_9
+call :TOGGLE APPLY_9 RESTORE_9 S9 0
+exit /b 0
+:QA_C
+call :TOGGLE APPLY_C RESTORE_C SC 0
+exit /b 0
+:QA_L
+call :TOGGLE APPLY_L RESTORE_L SL 0
+exit /b 0
+:QA_W
+call :TOGGLE APPLY_W RESTORE_W SW 0
+exit /b 0
+:QA_I
+call :TOGGLE APPLY_I RESTORE_I SI 0
+exit /b 0
+:QA_K
+call :TOGGLE APPLY_K RESTORE_K SK 0
+exit /b 0
+:QA_P
+call :QUEUE_CLIP
+exit /b 0
+:QA_G
+call :SHOW_GODMODE
+exit /b 0
+:QA_S
+call :TOGGLE APPLY_S RESTORE_S SS 1
+exit /b 0
+:QA_N
+call :TOGGLE APPLY_N RESTORE_N SN 1
+exit /b 0
+:QA_M
+call :TOGGLE APPLY_M RESTORE_M SM 1
+exit /b 0
+:QA_D
+call :TOGGLE APPLY_D RESTORE_D SD 1
+exit /b 0
+:QA_A
+for /l %%N in (1,1,7) do call :QUEUE_CMD APPLY_%%N S%%N "[x]" 0
+exit /b 0
+:QA_U
+echo.
 call :CONFIRM
 if errorlevel 1 exit /b 1
-powershell -NoProfile -Command "try { $p = Get-AppxPackage -Name $env:PKG; if ($p) { $p | Remove-AppxPackage -ErrorAction Stop; Write-Host 'Package removed.' } else { Write-Host 'Package is not installed.' } } catch { Write-Host $_.Exception.Message; exit 1 }"
-if errorlevel 1 set "ERRMSG=Removing the Web Experience Pack failed."
-set "CHANGED=1"
-exit /b 0
-:ACT_K_REINSTALL
-echo.
-where winget >nul 2>&1
-if errorlevel 1 goto ACT_K_STORE
-echo Installing with winget...
-winget install --id %STORE_ID% --source msstore
-if errorlevel 1 goto ACT_K_STORE
-set "CHANGED=1"
-exit /b 0
-:ACT_K_STORE
-start "" "ms-windows-store://pdp/?productid=%STORE_ID%"
-echo Opened the Microsoft Store listing. Install it there.
+for /l %%N in (1,1,7) do call :QUEUE_CMD RESTORE_%%N S%%N "[ ]" 0
+call :QUEUE_CMD RESTORE_8 S8 "[ ]" 0
+call :QUEUE_CMD RESTORE_9 S9 "[ ]" 0
+call :QUEUE_CMD RESTORE_C SC "[ ]" 0
+call :QUEUE_CMD RESTORE_L SL "[ ]" 0
+call :QUEUE_CMD RESTORE_I SI "[ ]" 0
+call :QUEUE_CMD RESTORE_W SW "[ ]" 0
+call :QUEUE_CMD CLIP_UNDO - "[ ]" 0
+set "CLIP_STATE=default (25) (pending)"
+call :QUEUE_CMD RESTORE_S SS "[ ]" 1
+call :QUEUE_CMD RESTORE_N SN "[ ]" 1
+call :QUEUE_CMD RESTORE_M SM "[ ]" 1
+call :QUEUE_CMD RESTORE_D SD "[ ]" 1
 exit /b 0
 
-:ACT_P
+:: %1 apply cmd, %2 restore cmd, %3 state var, %4 system flag (0/1)
+:TOGGLE
+call set "CUR=%%%3%%"
+if /i "%CUR%"=="[x]" (
+    call :QUEUE_CMD %2 %3 "[ ]" %4
+) else (
+    call :QUEUE_CMD %1 %3 "[x]" %4
+)
+exit /b 0
+
+:: %1 command token, %2 state var (or -), %3 "[x]" or "[ ]", %4 system flag
+:QUEUE_CMD
+set "CMD=%~1"
+if not "%~2"=="-" call set "%~2=%~3"
+if "%~4"=="1" goto QUEUE_CMD_SYS
+set "QLIST=%QLIST% %CMD%"
+set /a QCOUNT+=1
+exit /b 0
+:QUEUE_CMD_SYS
+set "QSYS=%QSYS% %CMD%"
+set /a QCOUNT+=1
+exit /b 0
+
+:QUEUE_CLIP
 echo.
 echo   1-512. Set a limit, or U to remove the setting (Windows default: 25).
 set "NUM="
 set /p "NUM=Limit (or U to undo): "
 if not defined NUM exit /b 1
 if /i "%NUM%"=="U" (
-    call :DEL "%CLIP%" MaximumHistorySize
-    call :DEL "%CLIP%" EnableClipboardHistory
+    call :QUEUE_CMD CLIP_UNDO - "[ ]" 0
+    set "CLIP_STATE=default (25) (pending)"
     exit /b 0
 )
 echo %NUM%| findstr /r /c:"^[1-9][0-9]*$" >nul || (
@@ -208,81 +282,67 @@ if %NUM% GTR 512 (
     pause
     exit /b 1
 )
-call :SET "%CLIP%" EnableClipboardHistory 1 || exit /b 1
+call :QUEUE_CMD CLIP_%NUM% - "[x]" 0
+set "CLIP_STATE=%NUM% items (pending)"
+exit /b 0
+
+:: =====================================================================
+::  APPLY EVERYTHING AT ONCE
+:: =====================================================================
+
+:APPLY_NOW
+if %QCOUNT%==0 exit /b 0
+set "ERRMSG="
+set "APPLIED="
+echo.
+echo Applying %QCOUNT% queued change(s)...
+if defined QLIST (
+    for %%C in (%QLIST%) do call :DO_CMD %%C
+    set "APPLIED=1"
+)
+if defined QSYS (
+    call :ELEVATE_LIST "%QSYS%"
+    if not errorlevel 1 set "APPLIED=1"
+)
+set "QLIST="
+set "QSYS="
+set "QCOUNT=0"
+call :SHOW_STATES
+if defined ERRMSG echo   %ERRMSG%
+if defined APPLIED call :ASK_RESTART
+exit /b 0
+
+:ELEVATE_LIST
+set "CMDS=%~1"
+fltmc >nul 2>&1
+if not errorlevel 1 (
+    for %%C in (%CMDS%) do call :DO_CMD %%C
+    exit /b 0
+)
+set "SELF=%~f0"
+set "ARG=--elevated %CMDS%"
+powershell -NoProfile -Command "try { $p = Start-Process -FilePath $env:SELF -ArgumentList $env:ARG -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 set "ERRMSG=Administrator rights were declined or the elevated action failed."
+exit /b 1
+
+:DO_CMD
+set "CMD=%~1"
+if /i "%CMD:~0,5%"=="CLIP_" goto DO_CLIP
+goto %CMD%
+
+:DO_CLIP
+if /i "%CMD%"=="CLIP_UNDO" goto DO_CLIP_UNDO
+set "NUM=%CMD:~5%"
+call :SET "%CLIP%" EnableClipboardHistory 1 || exit /b 0
 call :SET "%CLIP%" MaximumHistorySize %NUM%
 exit /b 0
-
-:ACT_G
-cls
-echo =====================================================================
-echo                      GOD MODE FOLDER
-echo =====================================================================
-echo.
-echo Create a folder anywhere with this exact name:
-echo.
-echo     GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}
-echo.
-echo The part before the dot is your choice, for example:
-echo     AdvancedTools.{ED7BA470-8E54-465E-825C-99712043E01C}
-echo.
-echo Opening it shows all Control Panel settings in one list.
-echo To remove it, delete the folder.
-echo.
-pause
-exit /b 0
-
-:ACT_A
-for /l %%N in (1,1,7) do call :APPLY_%%N
-exit /b 0
-
-:ACT_U
-echo.
-call :CONFIRM
-if errorlevel 1 exit /b 1
-for /l %%N in (1,1,7) do call :RESTORE_%%N
-call :RESTORE_8
-call :RESTORE_9
-call :RESTORE_C
-call :RESTORE_L
-call :RESTORE_I
-call :RESTORE_W
+:DO_CLIP_UNDO
 call :RESTORE_P
-echo Restoring system-wide items...
-call :ELEVATE U_SYS
-set "CHANGED="
 exit /b 0
 
-:ACT_U_SYS
-call :RESTORE_N
-call :RESTORE_M
-call :RESTORE_D
-exit /b 0
-
-:ACT_S
-call :ELEVATE S
-if errorlevel 1 exit /b 1
-if "%SS%"=="[x]" (call :RESTORE_S) else (call :APPLY_S)
-exit /b 0
-
-:ACT_N
-call :ELEVATE N
-if errorlevel 1 exit /b 1
-if "%SN%"=="[x]" (call :RESTORE_N) else (call :APPLY_N)
-exit /b 0
-
-:ACT_M
-call :ELEVATE M
-if errorlevel 1 exit /b 1
-if "%SM%"=="[x]" (call :RESTORE_M) else (call :APPLY_M)
-exit /b 0
-
-:ACT_D
-call :ELEVATE D
-if errorlevel 1 exit /b 1
-if "%SD%"=="[x]" (call :RESTORE_D) else (call :APPLY_D)
-exit /b 0
-
-:: ----------------------- Apply / Restore ----------------------
+:: =====================================================================
+::  APPLY / RESTORE OPERATIONS
+:: =====================================================================
 
 :APPLY_1
 call :SET "%SEARCH%" SearchboxTaskbarMode 1
@@ -337,10 +397,21 @@ exit /b 0
 call :DEL "%ENDTASK%" TaskbarEndTask
 exit /b 0
 
+:APPLY_8
+reg add "%CLSID_CLASSIC%\InprocServer32" /f /ve >nul 2>&1
+if errorlevel 1 (
+    set "ERRMSG=Windows refused a registry change. Nothing else was done."
+    exit /b 1
+)
+set "CHANGED=1"
+exit /b 0
 :RESTORE_8
 call :DEL_KEY "%CLSID_CLASSIC%"
 exit /b 0
 
+:APPLY_9
+call :SET "%ADV%" AlwaysShowMenus 1
+exit /b 0
 :RESTORE_9
 call :DEL "%ADV%" AlwaysShowMenus
 exit /b 0
@@ -364,6 +435,9 @@ call :DEL "%EXPL%" ShowRecent
 call :DEL "%EXPL%" ShowFrequent
 exit /b 0
 
+:APPLY_L
+call :SET "%ADV%" TaskbarAl 0
+exit /b 0
 :RESTORE_L
 call :DEL "%ADV%" TaskbarAl
 exit /b 0
@@ -383,8 +457,57 @@ reg delete "%TRAYNOTIFY%" /v SystemTrayChevronVisibility /f >nul 2>&1
 set "CHANGED=1"
 exit /b 0
 
+:APPLY_W
+call :SET "%ADV%" TaskbarDa 0
+if errorlevel 1 (
+    echo Windows blocked this setting. Change it in Settings ^> Personalization ^> Taskbar ^> Widgets.
+    pause
+)
+exit /b 0
 :RESTORE_W
 call :DEL "%ADV%" TaskbarDa
+exit /b 0
+
+:APPLY_K
+echo.
+echo This removes the Web Experience Pack (Weather, News, Stocks) for %USERNAME%.
+call :CONFIRM
+if errorlevel 1 exit /b 1
+powershell -NoProfile -Command "try { $p = Get-AppxPackage -Name $env:PKG; if ($p) { $p | Remove-AppxPackage -ErrorAction Stop; Write-Host 'Package removed.' } else { Write-Host 'Package is not installed.' } } catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 set "ERRMSG=Removing the Web Experience Pack failed."
+set "CHANGED=1"
+exit /b 0
+:RESTORE_K
+echo.
+where winget >nul 2>&1
+if errorlevel 1 goto RESTORE_K_STORE
+echo Installing with winget...
+winget install --id %STORE_ID% --source msstore
+if errorlevel 1 goto RESTORE_K_STORE
+set "CHANGED=1"
+exit /b 0
+:RESTORE_K_STORE
+start "" "ms-windows-store://pdp/?productid=%STORE_ID%"
+echo Opened the Microsoft Store listing. Install it there.
+exit /b 0
+
+:SHOW_GODMODE
+cls
+echo =====================================================================
+echo                      GOD MODE FOLDER
+echo =====================================================================
+echo.
+echo Create a folder anywhere with this exact name:
+echo.
+echo     GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}
+echo.
+echo The part before the dot is your choice, for example:
+echo     AdvancedTools.{ED7BA470-8E54-465E-825C-99712043E01C}
+echo.
+echo Opening it shows all Control Panel settings in one list.
+echo To remove it, delete the folder.
+echo.
+pause
 exit /b 0
 
 :RESTORE_P
@@ -431,6 +554,85 @@ call :DEL "%POLICY_DSH%" AllowNewsAndInterests
 exit /b 0
 
 :: =====================================================================
+::  PENDING QUEUE DISPLAY AND LABELS
+:: =====================================================================
+
+:SHOW_MENU_PENDING
+echo   --- PENDING: %QCOUNT% change(s), not applied yet ---
+call :SHOW_QUEUE
+echo.
+exit /b 0
+
+:SHOW_QUEUE
+set /a QN=0
+if not defined QLIST goto SHOW_Q_SYS
+for %%C in (%QLIST%) do call :PRINT_Q %%C
+:SHOW_Q_SYS
+if not defined QSYS exit /b 0
+for %%C in (%QSYS%) do call :PRINT_Q %%C
+exit /b 0
+
+:PRINT_Q
+set /a QN+=1
+call :LABEL %1
+echo    %QN%. %QLABEL%
+exit /b 0
+
+:LABEL
+set "CMD=%~1"
+if /i "%CMD%"=="CLIP_UNDO" (
+    set "QLABEL=Restore clipboard history default (25)"
+    exit /b 0
+)
+if /i "%CMD:~0,5%"=="CLIP_" (
+    set "NUM=%CMD:~5%"
+    set "QLABEL=Set clipboard history limit to %NUM% items"
+    exit /b 0
+)
+call set "QLABEL=%%L_%CMD%%%"
+if not defined QLABEL set "QLABEL=%CMD%"
+exit /b 0
+
+:INIT_LABELS
+set "L_APPLY_1=Shrink taskbar search box to an icon"
+set "L_RESTORE_1=Restore full taskbar search box"
+set "L_APPLY_2=Hide the Task View button"
+set "L_RESTORE_2=Show the Task View button"
+set "L_APPLY_3=Stop Start menu recommendations"
+set "L_RESTORE_3=Restore Start menu recommendations"
+set "L_APPLY_4=Stop Windows tips, suggestions and welcome screens"
+set "L_RESTORE_4=Restore Windows tips, suggestions and welcome screens"
+set "L_APPLY_5=Stop silent installs of suggested apps"
+set "L_RESTORE_5=Allow silent installs of suggested apps"
+set "L_APPLY_6=Stop 'Finish setting up your device' screens"
+set "L_RESTORE_6=Restore 'Finish setting up your device' screens"
+set "L_APPLY_7=Add 'End task' to taskbar right-click menu"
+set "L_RESTORE_7=Remove 'End task' from taskbar right-click menu"
+set "L_APPLY_8=Switch to classic right-click menu"
+set "L_RESTORE_8=Restore Windows 11 right-click menu"
+set "L_APPLY_9=Always show Explorer's upper menu bar"
+set "L_RESTORE_9=Stop always showing Explorer's upper menu bar"
+set "L_APPLY_C=Explorer view basics (extensions, hidden files, This PC)"
+set "L_RESTORE_C=Restore Explorer view defaults"
+set "L_APPLY_L=Align Start and taskbar icons left"
+set "L_RESTORE_L=Center Start and taskbar icons"
+set "L_APPLY_I=Show all system tray icons"
+set "L_RESTORE_I=Restore system tray icon defaults"
+set "L_APPLY_W=Hide the taskbar Widgets button"
+set "L_RESTORE_W=Show the taskbar Widgets button"
+set "L_APPLY_K=Remove Web Experience Pack (News, Weather)"
+set "L_RESTORE_K=Reinstall Web Experience Pack (News, Weather)"
+set "L_APPLY_S=Turn off web suggestions in search (admin)"
+set "L_RESTORE_S=Turn on web suggestions in search (admin)"
+set "L_APPLY_N=Add 'New Terminal Window Here' (admin)"
+set "L_RESTORE_N=Remove 'New Terminal Window Here' (admin)"
+set "L_APPLY_M=Add 'Copy to...' and 'Move to...' (admin)"
+set "L_RESTORE_M=Remove 'Copy to...' and 'Move to...' (admin)"
+set "L_APPLY_D=Disable Widgets by policy (admin)"
+set "L_RESTORE_D=Restore Widgets policy (admin)"
+exit /b 0
+
+:: =====================================================================
 ::  HELPERS
 :: =====================================================================
 
@@ -474,15 +676,6 @@ choice /c YN /n /m "Continue? [Y/N]: "
 if errorlevel 255 exit /b 1
 if errorlevel 2 exit /b 1
 if errorlevel 1 exit /b 0
-exit /b 1
-
-:ELEVATE
-fltmc >nul 2>&1
-if not errorlevel 1 exit /b 0
-set "SELF=%~f0"
-set "ARG=%~1"
-powershell -NoProfile -Command "try { $p = Start-Process -FilePath $env:SELF -ArgumentList $env:ARG -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { Write-Host $_.Exception.Message; exit 1 }"
-if errorlevel 1 set "ERRMSG=Administrator rights were declined or the elevated action failed."
 exit /b 1
 
 :ASK_RESTART
