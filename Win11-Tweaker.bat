@@ -27,7 +27,7 @@ set "HKCR_COPY=HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Copy to..."
 set "HKCR_MOVE=HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Move to..."
 set "STORE_ID=9MSSGKG348SP"
 set "PKG=MicrosoftWindows.Client.WebExperience"
-set "KEYS=123456789CLWIKSNMDPGAUXEZ"
+set "KEYS=123456789abcdefghijkvwxyz"
 set "QLIST="
 set "QSYS="
 set "QCOUNT=0"
@@ -45,7 +45,7 @@ echo =====================================================================
 echo              WINDOWS 11 - ONE-FILE TWEAK MENU
 echo =====================================================================
 echo   [x] = applied     [ ] = not applied     (preview includes pending)
-echo   Pick as many as you like; nothing changes until you choose E.
+echo   Pick as many as you like; nothing changes until you choose x.
 echo.
 echo   --- CLUTTER (your account only) ---
 echo    1. %S1% Shrink taskbar search box to an icon
@@ -59,39 +59,41 @@ echo.
 echo   --- EXPLORER AND TASKBAR (your account only) ---
 echo    8. %S8% Classic right-click menu  (toggle back to modern)
 echo    9. %S9% Always show Explorer's upper menu bar
-echo    C. %SC% Explorer view basics (extensions, hidden files, This PC)
-echo    L. %SL% Align Start and taskbar icons left
-echo    I. %SI% Show all system tray icons
-echo    W. %SW% Hide the taskbar Widgets button
-echo    K. %SK% Remove / reinstall the Web Experience Pack (News, Weather)
-echo    P. Clipboard history limit (currently: %CLIP_STATE%)
-echo    G. God Mode folder (instructions)
+echo    a. %SC% Explorer view basics (extensions, hidden files, This PC)
+echo    b. %SL% Align Start and taskbar icons left
+echo    c. %SI% Show all system tray icons
+echo    d. %SW% Hide the taskbar Widgets button
+echo    e. %SK% Remove / reinstall the Web Experience Pack (News, Weather)
 echo.
 echo   --- SYSTEM-WIDE (admin is asked once, at apply time) ---
-echo    S. %SS% Turn off web suggestions in search
-echo    N. %SN% Add "New Terminal Window Here" to folders and drives
-echo    M. %SM% Add "Copy to..." and "Move to..." context menu entries
-echo    D. %SD% Disable Widgets for the whole PC by policy
+echo    f. %SS% Turn off web suggestions in search
+echo    g. %SN% Add "New Terminal Window Here" to folders and drives
+echo    h. %SM% Add "Copy to..." and "Move to..." context menu entries
+echo    i. %SD% Disable Widgets for the whole PC by policy
+echo.
+echo   --- OTHER ---
+echo    j. Clipboard history limit (currently: %CLIP_STATE%)
+echo    k. God Mode folder (instructions)
 echo.
 echo   --- BULK ---
-echo    A. Queue all seven clutter fixes
-echo    U. Queue undo everything - back to Windows defaults
-echo    E. Apply queued changes now (%QCOUNT% pending)
-echo    Z. Clear queued changes
-echo    X. Exit
+echo    v. Queue all seven clutter fixes
+echo    w. Queue undo everything - back to Windows defaults
+echo    x. Apply queued changes now (%QCOUNT% pending)
+echo    y. Clear queued changes
+echo    z. Exit
 echo.
 if %QCOUNT% GTR 0 call :SHOW_MENU_PENDING
 if defined ERRMSG echo   %ERRMSG%
 set "ERRMSG="
-choice /c 123456789CLWIKSNMDPGAUXEZ /n /m "Your choice: "
+choice /c 123456789abcdefghijkvwxyz /n /m "Your choice: "
 set "PICK=%errorlevel%"
 if %PICK%==0 goto QUIT
 if %PICK%==255 goto QUIT
 set /a IDX=PICK-1
 call set "ACT=%%KEYS:~%IDX%,1%%"
-if /i "%ACT%"=="X" goto QUIT_PENDING
-if /i "%ACT%"=="E" goto MENU_APPLY
-if /i "%ACT%"=="Z" goto MENU_CLEAR
+if /i "%ACT%"=="z" goto QUIT_PENDING
+if /i "%ACT%"=="x" goto MENU_APPLY
+if /i "%ACT%"=="y" goto MENU_CLEAR
 call :QUEUE_ACTION %ACT%
 goto MENU
 
@@ -183,43 +185,43 @@ exit /b 0
 :QA_9
 call :TOGGLE APPLY_9 RESTORE_9 S9 0
 exit /b 0
-:QA_C
+:QA_a
 call :TOGGLE APPLY_C RESTORE_C SC 0
 exit /b 0
-:QA_L
+:QA_b
 call :TOGGLE APPLY_L RESTORE_L SL 0
 exit /b 0
-:QA_W
-call :TOGGLE APPLY_W RESTORE_W SW 0
-exit /b 0
-:QA_I
+:QA_c
 call :TOGGLE APPLY_I RESTORE_I SI 0
 exit /b 0
-:QA_K
+:QA_d
+call :TOGGLE APPLY_W RESTORE_W SW 0
+exit /b 0
+:QA_e
 call :TOGGLE APPLY_K RESTORE_K SK 0
 exit /b 0
-:QA_P
-call :QUEUE_CLIP
-exit /b 0
-:QA_G
-call :SHOW_GODMODE
-exit /b 0
-:QA_S
+:QA_f
 call :TOGGLE APPLY_S RESTORE_S SS 1
 exit /b 0
-:QA_N
+:QA_g
 call :TOGGLE APPLY_N RESTORE_N SN 1
 exit /b 0
-:QA_M
+:QA_h
 call :TOGGLE APPLY_M RESTORE_M SM 1
 exit /b 0
-:QA_D
+:QA_i
 call :TOGGLE APPLY_D RESTORE_D SD 1
 exit /b 0
-:QA_A
+:QA_j
+call :QUEUE_CLIP
+exit /b 0
+:QA_k
+call :SHOW_GODMODE
+exit /b 0
+:QA_v
 for /l %%N in (1,1,7) do call :QUEUE_CMD APPLY_%%N S%%N "[x]" 0
 exit /b 0
-:QA_U
+:QA_w
 echo.
 call :CONFIRM
 if errorlevel 1 exit /b 1
