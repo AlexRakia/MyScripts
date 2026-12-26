@@ -1,6 +1,6 @@
 @Echo off
 
-reg.exe add "HKCU\Software\Classes\CLSID\{d93e505e-5eb6-4824-971a-afb6e41f2ae6}\InprocServer32" /f /ve
+reg.exe add "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" /v AlwaysShowMenus /t REG_DWORD /d 1 /f
 if errorlevel 1 goto FAILED
 
 title Explorer Restart Options

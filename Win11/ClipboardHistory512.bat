@@ -25,12 +25,18 @@ reg add "%KEY%" /v MaximumHistorySize /t REG_DWORD /d %SIZE% /f >nul || goto :fa
 echo Clipboard history limit set to %SIZE% items.
 
 :restart
-choice /c YN /m "Restart now for the change to take effect"
-if errorlevel 2 (
-    echo Restart later to apply.
-    goto :end
-)
+choice /c YN /n /m "Restart now for the change to take effect? [Y/N]: "
+if errorlevel 255 goto :later
+if errorlevel 2 goto :later
+if errorlevel 1 goto :reboot
+goto :later
+
+:reboot
 shutdown /r /t 5
+goto :end
+
+:later
+echo Restart later to apply.
 goto :end
 
 :bad
