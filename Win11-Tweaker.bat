@@ -5,8 +5,11 @@ color 0B
 
 :: =====================================================================
 ::  SELF-CONTAINED Windows 11 tweak menu. No other files are needed.
-::  Selections are queued and applied together only when you choose E.
+::  Selections are queued and applied together only when you choose x.
+::  Pick a pending item again to cancel it.
 ::  System-level items ask for admin only at apply time, once.
+::  Old values are saved before changes, and "undo" only reverts items
+::  that this script applied.
 :: =====================================================================
 
 set "CV=HKCU\Software\Microsoft\Windows\CurrentVersion"
@@ -25,13 +28,25 @@ set "CLIP=HKCU\Software\Microsoft\Clipboard"
 set "HKLM_CMD=HKLM\SOFTWARE\Classes\Directory\shell\OpenCmdHere"
 set "HKCR_COPY=HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Copy to..."
 set "HKCR_MOVE=HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Move to..."
+set "VFX=%CV%\Explorer\VisualEffects"
+set "DESK=HKCU\Control Panel\Desktop"
+set "WMET=%DESK%\WindowMetrics"
+set "DWM=HKCU\Software\Microsoft\Windows\DWM"
+set "PERS=%CV%\Themes\Personalize"
+set "BG=%CV%\BackgroundAccessApplications"
+set "PWRKEY=HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes"
+set "SAVED=HKCU\Software\MyScripts\Win11-Tweaker"
+set "PWR_PS=%TEMP%\Win11-Tweaker-PowerMode.ps1"
+set "PERF_GUID=ded574b5-45a0-4f42-8737-46345c09c238"
+set "BAL_GUID=00000000-0000-0000-0000-000000000000"
+set "HIGH_PLAN=8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+set "BAL_PLAN=381b4222-f694-41f0-9685-ff5bb260df2e"
 set "STORE_ID=9MSSGKG348SP"
 set "PKG=MicrosoftWindows.Client.WebExperience"
-set "KEYS=123456789abcdefghijkvwxyz"
-set "QLIST="
-set "QSYS="
-set "QCOUNT=0"
+set "KEYS=123456789abcdefghijklmnopvwxyz"
 set "ERRMSG="
+set "ANYFAIL="
+call :RESET_QUEUE
 
 if /i "%~1"=="--elevated" goto ELEVATED
 if not "%~1"=="" goto DIRECT
@@ -46,6 +61,7 @@ echo              WINDOWS 11 - ONE-FILE TWEAK MENU
 echo =====================================================================
 echo   [x] = applied     [ ] = not applied     (preview includes pending)
 echo   Pick as many as you like; nothing changes until you choose x.
+echo   Pick a pending item again to cancel it.
 echo.
 echo   --- CLUTTER (your account only) ---
 echo    1. %S1% Shrink taskbar search box to an icon
@@ -75,9 +91,16 @@ echo   --- OTHER ---
 echo    j. Clipboard history limit (currently: %CLIP_STATE%)
 echo    k. God Mode folder (instructions)
 echo.
+echo   --- SPEED / PERFORMANCE ---
+echo    l. %SV% Reduce visual effects (keeps ClearType and thumbnails)
+echo    m. %SF% Max performance power (more heat, shorter battery life)
+echo    n. %SG% Stop background apps (little effect on Windows 11)
+echo    p. %SWI% Turn off Windows Search indexing (when you don't use Search)
+echo.
 echo   --- BULK ---
+echo    o. Queue all four speed optimizations
 echo    v. Queue all seven clutter fixes
-echo    w. Queue undo everything - back to Windows defaults
+echo    w. Queue undo of everything this script applied
 echo    x. Apply queued changes now (%QCOUNT% pending)
 echo    y. Clear queued changes
 echo    z. Exit
@@ -85,7 +108,7 @@ echo.
 if %QCOUNT% GTR 0 call :SHOW_MENU_PENDING
 if defined ERRMSG echo   %ERRMSG%
 set "ERRMSG="
-choice /c 123456789abcdefghijkvwxyz /n /m "Your choice: "
+choice /c 123456789abcdefghijklmnopvwxyz /n /m "Your choice: "
 set "PICK=%errorlevel%"
 if %PICK%==0 goto QUIT
 if %PICK%==255 goto QUIT
@@ -107,9 +130,7 @@ call :APPLY_NOW
 goto MENU
 
 :MENU_CLEAR
-set "QLIST="
-set "QSYS="
-set "QCOUNT=0"
+call :RESET_QUEUE
 call :SHOW_STATES
 echo Pending changes cleared.
 pause
@@ -137,8 +158,8 @@ pause
 exit /b 0
 
 :: Elevated child process: Win11-Tweaker.bat --elevated <CMD> [CMD ...]
+:: Uses "exit" (not "exit /b") so the parent reliably gets the result.
 :ELEVATED
-call :SHOW_STATES
 shift
 :ELEVATED_LOOP
 if "%~1"=="" goto ELEVATED_END
@@ -149,11 +170,20 @@ goto ELEVATED_LOOP
 if defined ERRMSG echo   %ERRMSG%
 echo.
 pause
-exit /b 0
+if defined ANYFAIL exit 1
+exit 0
 
 :: =====================================================================
 ::  QUEUING
 :: =====================================================================
+
+:RESET_QUEUE
+set "QLIST="
+set "QSYS="
+set "QCOUNT=0"
+for /f "delims==" %%V in ('set PEND_ 2^>nul') do set "%%V="
+for /f "delims==" %%V in ('set ORIG_ 2^>nul') do set "%%V="
+exit /b 0
 
 :QUEUE_ACTION
 goto QA_%1
@@ -218,30 +248,59 @@ exit /b 0
 :QA_k
 call :SHOW_GODMODE
 exit /b 0
+:QA_l
+call :TOGGLE APPLY_V RESTORE_V SV 0
+exit /b 0
+:QA_m
+call :TOGGLE APPLY_F RESTORE_F SF 0
+exit /b 0
+:QA_n
+call :TOGGLE APPLY_G RESTORE_G SG 0
+exit /b 0
+:QA_p
+call :TOGGLE APPLY_WI RESTORE_WI SWI 1
+exit /b 0
+:QA_o
+call :QUEUE_CMD APPLY_V SV "[x]" 0
+call :QUEUE_CMD APPLY_F SF "[x]" 0
+call :QUEUE_CMD APPLY_G SG "[x]" 0
+call :QUEUE_CMD APPLY_WI SWI "[x]" 1
+exit /b 0
 :QA_v
 for /l %%N in (1,1,7) do call :QUEUE_CMD APPLY_%%N S%%N "[x]" 0
 exit /b 0
 :QA_w
 echo.
+echo This queues an undo for each item this script has applied.
 call :CONFIRM
 if errorlevel 1 exit /b 1
-for /l %%N in (1,1,7) do call :QUEUE_CMD RESTORE_%%N S%%N "[ ]" 0
-call :QUEUE_CMD RESTORE_8 S8 "[ ]" 0
-call :QUEUE_CMD RESTORE_9 S9 "[ ]" 0
-call :QUEUE_CMD RESTORE_C SC "[ ]" 0
-call :QUEUE_CMD RESTORE_L SL "[ ]" 0
-call :QUEUE_CMD RESTORE_I SI "[ ]" 0
-call :QUEUE_CMD RESTORE_W SW "[ ]" 0
-call :QUEUE_CMD CLIP_UNDO - "[ ]" 0
-set "CLIP_STATE=default (25) (pending)"
-call :QUEUE_CMD RESTORE_S SS "[ ]" 1
-call :QUEUE_CMD RESTORE_N SN "[ ]" 1
-call :QUEUE_CMD RESTORE_M SM "[ ]" 1
-call :QUEUE_CMD RESTORE_D SD "[ ]" 1
+for %%I in (1 2 3 4 5 6 7 8 9 C L I W V F G) do call :UNDO_IF %%I 0
+for %%I in (S N M D WI) do call :UNDO_IF %%I 1
+reg query "%SAVED%" /v Did_CLIP >nul 2>&1
+if not errorlevel 1 (
+    call :QUEUE_CMD CLIP_UNDO CLQ "[ ]" 0
+    set "CLIP_STATE=previous value (pending)"
+)
+if %QCOUNT%==0 (
+    echo Nothing recorded as applied by this script.
+    pause
+)
+exit /b 0
+
+:: %1 item id, %2 system flag
+:UNDO_IF
+reg query "%SAVED%" /v Did_%1 >nul 2>&1
+if errorlevel 1 exit /b 0
+call :QUEUE_CMD RESTORE_%1 S%1 "[ ]" %2
 exit /b 0
 
 :: %1 apply cmd, %2 restore cmd, %3 state var, %4 system flag (0/1)
 :TOGGLE
+if not defined PEND_%3 goto TOGGLE_NEW
+call :DROP %3
+call set "%3=%%ORIG_%3%%"
+exit /b 0
+:TOGGLE_NEW
 call set "CUR=%%%3%%"
 if /i "%CUR%"=="[x]" (
     call :QUEUE_CMD %2 %3 "[ ]" %4
@@ -250,28 +309,42 @@ if /i "%CUR%"=="[x]" (
 )
 exit /b 0
 
-:: %1 command token, %2 state var (or -), %3 "[x]" or "[ ]", %4 system flag
+:: %1 command token, %2 state var, %3 "[x]" or "[ ]", %4 system flag
+:: Only one pending command per state var.
 :QUEUE_CMD
-set "CMD=%~1"
-if not "%~2"=="-" call set "%~2=%~3"
-if "%~4"=="1" goto QUEUE_CMD_SYS
-set "QLIST=%QLIST% %CMD%"
+if defined PEND_%2 (call :DROP %2) else (call set "ORIG_%2=%%%2%%")
+set "PEND_%2=%1"
+set "%2=%~3"
 set /a QCOUNT+=1
+if "%4"=="1" goto QUEUE_CMD_SYS
+set "QLIST=%QLIST% %1"
 exit /b 0
 :QUEUE_CMD_SYS
-set "QSYS=%QSYS% %CMD%"
-set /a QCOUNT+=1
+set "QSYS=%QSYS% %1"
+exit /b 0
+
+:: %1 state var: remove its pending command from the queue
+:DROP
+call set "DCMD=%%PEND_%1%%"
+set "PEND_%1="
+set "OLDL=%QLIST%"
+set "OLDS=%QSYS%"
+set "QLIST="
+set "QSYS="
+for %%C in (%OLDL%) do if /i not "%%C"=="%DCMD%" call set "QLIST=%%QLIST%% %%C"
+for %%C in (%OLDS%) do if /i not "%%C"=="%DCMD%" call set "QSYS=%%QSYS%% %%C"
+set /a QCOUNT-=1
 exit /b 0
 
 :QUEUE_CLIP
 echo.
-echo   1-512. Set a limit, or U to remove the setting (Windows default: 25).
+echo   1-512. Set a limit, or U to undo (Windows default: 25).
 set "NUM="
 set /p "NUM=Limit (or U to undo): "
 if not defined NUM exit /b 1
 if /i "%NUM%"=="U" (
-    call :QUEUE_CMD CLIP_UNDO - "[ ]" 0
-    set "CLIP_STATE=default (25) (pending)"
+    call :QUEUE_CMD CLIP_UNDO CLQ "[ ]" 0
+    set "CLIP_STATE=previous value (pending)"
     exit /b 0
 )
 echo %NUM%| findstr /r /c:"^[1-9][0-9]*$" >nul || (
@@ -284,7 +357,7 @@ if %NUM% GTR 512 (
     pause
     exit /b 1
 )
-call :QUEUE_CMD CLIP_%NUM% - "[x]" 0
+call :QUEUE_CMD CLIP_%NUM% CLQ "[x]" 0
 set "CLIP_STATE=%NUM% items (pending)"
 exit /b 0
 
@@ -295,23 +368,16 @@ exit /b 0
 :APPLY_NOW
 if %QCOUNT%==0 exit /b 0
 set "ERRMSG="
-set "APPLIED="
+set "ANYFAIL="
 echo.
 echo Applying %QCOUNT% queued change(s)...
-if defined QLIST (
-    for %%C in (%QLIST%) do call :DO_CMD %%C
-    set "APPLIED=1"
-)
-if defined QSYS (
-    call :ELEVATE_LIST "%QSYS%"
-    if not errorlevel 1 set "APPLIED=1"
-)
-set "QLIST="
-set "QSYS="
-set "QCOUNT=0"
+if defined QLIST for %%C in (%QLIST%) do call :DO_CMD %%C
+if defined QSYS call :ELEVATE_LIST "%QSYS%"
+call :RESET_QUEUE
 call :SHOW_STATES
+if defined ANYFAIL if not defined ERRMSG set "ERRMSG=Some changes failed."
 if defined ERRMSG echo   %ERRMSG%
-if defined APPLIED call :ASK_RESTART
+call :ASK_RESTART
 exit /b 0
 
 :ELEVATE_LIST
@@ -324,88 +390,102 @@ if not errorlevel 1 (
 set "SELF=%~f0"
 set "ARG=--elevated %CMDS%"
 powershell -NoProfile -Command "try { $p = Start-Process -FilePath $env:SELF -ArgumentList $env:ARG -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { Write-Host $_.Exception.Message; exit 1 }"
-if errorlevel 1 set "ERRMSG=Administrator rights were declined or the elevated action failed."
-exit /b 1
+if errorlevel 1 (
+    set "ERRMSG=Administrator rights were declined or an admin change failed."
+    set "ANYFAIL=1"
+    exit /b 1
+)
+exit /b 0
 
+:: Runs one command and records which items are applied
 :DO_CMD
 set "CMD=%~1"
+set "FAIL="
+set "SKIP="
 if /i "%CMD:~0,5%"=="CLIP_" goto DO_CLIP
-goto %CMD%
+call :%CMD%
+for /f "tokens=1,2 delims=_" %%A in ("%CMD%") do (
+    if /i "%%A"=="APPLY" if not defined FAIL if not defined SKIP reg add "%SAVED%" /v Did_%%B /t REG_SZ /d 1 /f >nul 2>&1
+    if /i "%%A"=="RESTORE" if not defined FAIL if not defined SKIP reg delete "%SAVED%" /v Did_%%B /f >nul 2>&1
+)
+if defined FAIL set "ANYFAIL=1"
+exit /b 0
 
 :DO_CLIP
 if /i "%CMD%"=="CLIP_UNDO" goto DO_CLIP_UNDO
-set "NUM=%CMD:~5%"
-call :SET "%CLIP%" EnableClipboardHistory 1 || exit /b 0
-call :SET "%CLIP%" MaximumHistorySize %NUM%
+reg add "%SAVED%" /v Did_CLIP /t REG_SZ /d 1 /f >nul 2>&1
+call :SET "%CLIP%" EnableClipboardHistory 1
+call :SET "%CLIP%" MaximumHistorySize %CMD:~5%
+if defined FAIL set "ANYFAIL=1"
 exit /b 0
 :DO_CLIP_UNDO
-call :RESTORE_P
+call :RESTORE_VAL "%CLIP%" MaximumHistorySize REG_DWORD -
+call :RESTORE_VAL "%CLIP%" EnableClipboardHistory REG_DWORD -
+if defined FAIL (set "ANYFAIL=1") else reg delete "%SAVED%" /v Did_CLIP /f >nul 2>&1
 exit /b 0
 
 :: =====================================================================
 ::  APPLY / RESTORE OPERATIONS
+::  RESTORE_VAL puts back the saved value. The last argument is used only
+::  if nothing was saved ("-" = delete the value).
 :: =====================================================================
 
 :APPLY_1
 call :SET "%SEARCH%" SearchboxTaskbarMode 1
 exit /b 0
 :RESTORE_1
-call :SET "%SEARCH%" SearchboxTaskbarMode 2
+call :RESTORE_VAL "%SEARCH%" SearchboxTaskbarMode REG_DWORD 2
 exit /b 0
 
 :APPLY_2
 call :SET "%ADV%" ShowTaskViewButton 0
 exit /b 0
 :RESTORE_2
-call :SET "%ADV%" ShowTaskViewButton 1
+call :RESTORE_VAL "%ADV%" ShowTaskViewButton REG_DWORD 1
 exit /b 0
 
 :APPLY_3
 call :SET "%ADV%" Start_IrisRecommendations 0
 exit /b 0
 :RESTORE_3
-call :DEL "%ADV%" Start_IrisRecommendations
+call :RESTORE_VAL "%ADV%" Start_IrisRecommendations REG_DWORD -
 exit /b 0
 
 :APPLY_4
-call :SET "%CDM%" SubscribedContent-338389Enabled 0 || exit /b 0
-call :SET "%CDM%" SubscribedContent-310093Enabled 0 || exit /b 0
+call :SET "%CDM%" SubscribedContent-338389Enabled 0
+call :SET "%CDM%" SubscribedContent-310093Enabled 0
 call :SET "%CDM%" SystemPaneSuggestionsEnabled 0
 exit /b 0
 :RESTORE_4
-call :SET "%CDM%" SubscribedContent-338389Enabled 1 || exit /b 0
-call :DEL "%CDM%" SubscribedContent-310093Enabled
-call :SET "%CDM%" SystemPaneSuggestionsEnabled 1
+call :RESTORE_VAL "%CDM%" SubscribedContent-338389Enabled REG_DWORD 1
+call :RESTORE_VAL "%CDM%" SubscribedContent-310093Enabled REG_DWORD -
+call :RESTORE_VAL "%CDM%" SystemPaneSuggestionsEnabled REG_DWORD 1
 exit /b 0
 
 :APPLY_5
 call :SET "%CDM%" SilentInstalledAppsEnabled 0
 exit /b 0
 :RESTORE_5
-call :SET "%CDM%" SilentInstalledAppsEnabled 1
+call :RESTORE_VAL "%CDM%" SilentInstalledAppsEnabled REG_DWORD 1
 exit /b 0
 
 :APPLY_6
 call :SET "%SCOOBE%" ScoobeSystemSettingEnabled 0
 exit /b 0
 :RESTORE_6
-call :DEL "%SCOOBE%" ScoobeSystemSettingEnabled
+call :RESTORE_VAL "%SCOOBE%" ScoobeSystemSettingEnabled REG_DWORD -
 exit /b 0
 
 :APPLY_7
 call :SET "%ENDTASK%" TaskbarEndTask 1
 exit /b 0
 :RESTORE_7
-call :DEL "%ENDTASK%" TaskbarEndTask
+call :RESTORE_VAL "%ENDTASK%" TaskbarEndTask REG_DWORD -
 exit /b 0
 
 :APPLY_8
 reg add "%CLSID_CLASSIC%\InprocServer32" /f /ve >nul 2>&1
-if errorlevel 1 (
-    set "ERRMSG=Windows refused a registry change. Nothing else was done."
-    exit /b 1
-)
-set "CHANGED=1"
+if errorlevel 1 call :FAILED
 exit /b 0
 :RESTORE_8
 call :DEL_KEY "%CLSID_CLASSIC%"
@@ -415,48 +495,71 @@ exit /b 0
 call :SET "%ADV%" AlwaysShowMenus 1
 exit /b 0
 :RESTORE_9
-call :DEL "%ADV%" AlwaysShowMenus
+call :RESTORE_VAL "%ADV%" AlwaysShowMenus REG_DWORD -
 exit /b 0
 
 :APPLY_C
-call :SET "%ADV%" HideFileExt 0 || exit /b 0
-call :SET "%ADV%" Hidden 1 || exit /b 0
-call :SET "%ADV%" ShowSuperHidden 1 || exit /b 0
-call :SET "%ADV%" LaunchTo 1 || exit /b 0
-call :SET "%ADV%" ShowSyncProviderNotifications 0 || exit /b 0
-call :SET "%EXPL%" ShowRecent 0 || exit /b 0
+call :SET "%ADV%" HideFileExt 0
+call :SET "%ADV%" Hidden 1
+call :SET "%ADV%" LaunchTo 1
+call :SET "%ADV%" ShowSyncProviderNotifications 0
+call :SET "%EXPL%" ShowRecent 0
 call :SET "%EXPL%" ShowFrequent 0
 exit /b 0
 :RESTORE_C
-call :SET "%ADV%" HideFileExt 1 || exit /b 0
-call :SET "%ADV%" Hidden 2 || exit /b 0
-call :SET "%ADV%" ShowSuperHidden 0 || exit /b 0
-call :DEL "%ADV%" LaunchTo
-call :DEL "%ADV%" ShowSyncProviderNotifications
-call :DEL "%EXPL%" ShowRecent
-call :DEL "%EXPL%" ShowFrequent
+call :RESTORE_VAL "%ADV%" HideFileExt REG_DWORD 1
+call :RESTORE_VAL "%ADV%" Hidden REG_DWORD 2
+:: Older versions of this script also showed protected system files
+call :RESTORE_VAL "%ADV%" ShowSuperHidden REG_DWORD 0
+call :RESTORE_VAL "%ADV%" LaunchTo REG_DWORD -
+call :RESTORE_VAL "%ADV%" ShowSyncProviderNotifications REG_DWORD -
+call :RESTORE_VAL "%EXPL%" ShowRecent REG_DWORD -
+call :RESTORE_VAL "%EXPL%" ShowFrequent REG_DWORD -
 exit /b 0
 
 :APPLY_L
 call :SET "%ADV%" TaskbarAl 0
 exit /b 0
 :RESTORE_L
-call :DEL "%ADV%" TaskbarAl
+call :RESTORE_VAL "%ADV%" TaskbarAl REG_DWORD -
 exit /b 0
 
+:: Each icon's old setting is saved under SAVED\Tray before changing it
 :APPLY_I
-for /f "delims=" %%K in ('reg query "%NOTIFY%" 2^>nul ^| findstr /r /c:"NotifyIconSettings\\[0-9A-Fa-f]"') do (
-    reg add "%%K" /v IsPromoted /t REG_DWORD /d 1 /f >nul 2>&1
-)
-reg add "%TRAYNOTIFY%" /v SystemTrayChevronVisibility /t REG_DWORD /d 1 /f >nul 2>&1
-set "CHANGED=1"
+for /f "delims=" %%K in ('reg query "%NOTIFY%" 2^>nul ^| findstr /r /c:"NotifyIconSettings\\[0-9A-Fa-f]"') do call :TRAY_ON "%%K"
+call :SET "%TRAYNOTIFY%" SystemTrayChevronVisibility 1
 exit /b 0
+:TRAY_ON
+reg query "%SAVED%\Tray" /v %~nx1 >nul 2>&1
+if not errorlevel 1 goto TRAY_SET
+set "OLDV=-"
+for /f "tokens=1,3" %%A in ('reg query "%~1" /v IsPromoted 2^>nul') do if /i "%%A"=="IsPromoted" set "OLDV=%%B"
+reg add "%SAVED%\Tray" /v %~nx1 /t REG_SZ /d "%OLDV%" /f >nul 2>&1
+:TRAY_SET
+reg add "%~1" /v IsPromoted /t REG_DWORD /d 1 /f >nul 2>&1
+exit /b 0
+
 :RESTORE_I
+reg query "%SAVED%\Tray" >nul 2>&1
+if errorlevel 1 goto TRAY_DEFAULTS
+for /f "tokens=1,3" %%A in ('reg query "%SAVED%\Tray" 2^>nul ^| findstr /c:"REG_SZ"') do call :TRAY_BACK %%A %%B
+reg delete "%SAVED%\Tray" /f >nul 2>&1
+goto TRAY_CHEVRON
+:TRAY_DEFAULTS
 for /f "delims=" %%K in ('reg query "%NOTIFY%" 2^>nul ^| findstr /r /c:"NotifyIconSettings\\[0-9A-Fa-f]"') do (
     reg delete "%%K" /v IsPromoted /f >nul 2>&1
 )
-reg delete "%TRAYNOTIFY%" /v SystemTrayChevronVisibility /f >nul 2>&1
-set "CHANGED=1"
+:TRAY_CHEVRON
+call :RESTORE_VAL "%TRAYNOTIFY%" SystemTrayChevronVisibility REG_DWORD -
+exit /b 0
+:TRAY_BACK
+reg query "%NOTIFY%\%1" >nul 2>&1
+if errorlevel 1 exit /b 0
+if "%2"=="-" (
+    reg delete "%NOTIFY%\%1" /v IsPromoted /f >nul 2>&1
+) else (
+    reg add "%NOTIFY%\%1" /v IsPromoted /t REG_DWORD /d %2 /f >nul 2>&1
+)
 exit /b 0
 
 :APPLY_W
@@ -467,17 +570,22 @@ if errorlevel 1 (
 )
 exit /b 0
 :RESTORE_W
-call :DEL "%ADV%" TaskbarDa
+call :RESTORE_VAL "%ADV%" TaskbarDa REG_DWORD -
 exit /b 0
 
 :APPLY_K
 echo.
 echo This removes the Web Experience Pack (Weather, News, Stocks) for %USERNAME%.
 call :CONFIRM
-if errorlevel 1 exit /b 1
+if errorlevel 1 (
+    set "SKIP=1"
+    exit /b 0
+)
 powershell -NoProfile -Command "try { $p = Get-AppxPackage -Name $env:PKG; if ($p) { $p | Remove-AppxPackage -ErrorAction Stop; Write-Host 'Package removed.' } else { Write-Host 'Package is not installed.' } } catch { Write-Host $_.Exception.Message; exit 1 }"
-if errorlevel 1 set "ERRMSG=Removing the Web Experience Pack failed."
-set "CHANGED=1"
+if errorlevel 1 (
+    set "ERRMSG=Removing the Web Experience Pack failed."
+    set "FAIL=1"
+)
 exit /b 0
 :RESTORE_K
 echo.
@@ -486,9 +594,9 @@ if errorlevel 1 goto RESTORE_K_STORE
 echo Installing with winget...
 winget install --id %STORE_ID% --source msstore
 if errorlevel 1 goto RESTORE_K_STORE
-set "CHANGED=1"
 exit /b 0
 :RESTORE_K_STORE
+set "SKIP=1"
 start "" "ms-windows-store://pdp/?productid=%STORE_ID%"
 echo Opened the Microsoft Store listing. Install it there.
 exit /b 0
@@ -512,47 +620,221 @@ echo.
 pause
 exit /b 0
 
-:RESTORE_P
-call :DEL "%CLIP%" MaximumHistorySize
-call :DEL "%CLIP%" EnableClipboardHistory
-exit /b 0
-
 :APPLY_S
 call :SET "%POLICY_EXPL%" DisableSearchBoxSuggestions 1
 exit /b 0
 :RESTORE_S
-call :DEL "%POLICY_EXPL%" DisableSearchBoxSuggestions
+call :RESTORE_VAL "%POLICY_EXPL%" DisableSearchBoxSuggestions REG_DWORD -
 exit /b 0
 
 :APPLY_N
-reg add "HKLM\SOFTWARE\Classes\Directory\shell\OpenCmdHere" /ve /d "New Terminal Window Here" /f >nul 2>&1 || goto SYS_FAIL
-reg add "HKLM\SOFTWARE\Classes\Directory\shell\OpenCmdHere\Command" /ve /d "cmd.exe /k cd /d \"%%L\"" /f >nul 2>&1 || goto SYS_FAIL
-reg add "HKLM\SOFTWARE\Classes\Drive\shell\OpenCmdHere" /ve /d "New Terminal Window Here" /f >nul 2>&1 || goto SYS_FAIL
-reg add "HKLM\SOFTWARE\Classes\Drive\shell\OpenCmdHere\Command" /ve /d "cmd.exe /k cd /d \"%%L\"" /f >nul 2>&1 || goto SYS_FAIL
-set "CHANGED=1"
+reg add "HKLM\SOFTWARE\Classes\Directory\shell\OpenCmdHere" /ve /d "New Terminal Window Here" /f >nul 2>&1 || goto FAILED
+reg add "HKLM\SOFTWARE\Classes\Directory\shell\OpenCmdHere\Command" /ve /d "cmd.exe /k cd /d \"%%L\"" /f >nul 2>&1 || goto FAILED
+reg add "HKLM\SOFTWARE\Classes\Drive\shell\OpenCmdHere" /ve /d "New Terminal Window Here" /f >nul 2>&1 || goto FAILED
+reg add "HKLM\SOFTWARE\Classes\Drive\shell\OpenCmdHere\Command" /ve /d "cmd.exe /k cd /d \"%%L\"" /f >nul 2>&1 || goto FAILED
 exit /b 0
 :RESTORE_N
-reg delete "HKLM\SOFTWARE\Classes\Directory\shell\OpenCmdHere" /f >nul 2>&1
-reg delete "HKLM\SOFTWARE\Classes\Drive\shell\OpenCmdHere" /f >nul 2>&1
-set "CHANGED=1"
+call :DEL_KEY "HKLM\SOFTWARE\Classes\Directory\shell\OpenCmdHere"
+call :DEL_KEY "HKLM\SOFTWARE\Classes\Drive\shell\OpenCmdHere"
 exit /b 0
 
 :APPLY_M
-reg add "HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Copy to..." /ve /d "{C2FBB630-2971-11D1-A18C-00C04FD75D13}" /f >nul 2>&1 || goto SYS_FAIL
-reg add "HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Move to..." /ve /d "{C2FBB631-2971-11D1-A18C-00C04FD75D13}" /f >nul 2>&1 || goto SYS_FAIL
-set "CHANGED=1"
+reg add "%HKCR_COPY%" /ve /d "{C2FBB630-2971-11D1-A18C-00C04FD75D13}" /f >nul 2>&1 || goto FAILED
+reg add "%HKCR_MOVE%" /ve /d "{C2FBB631-2971-11D1-A18C-00C04FD75D13}" /f >nul 2>&1 || goto FAILED
 exit /b 0
 :RESTORE_M
-reg delete "HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Copy to..." /f >nul 2>&1
-reg delete "HKCR\AllFilesystemObjects\shellex\ContextMenuHandlers\Move to..." /f >nul 2>&1
-set "CHANGED=1"
+call :DEL_KEY "%HKCR_COPY%"
+call :DEL_KEY "%HKCR_MOVE%"
 exit /b 0
 
 :APPLY_D
 call :SET "%POLICY_DSH%" AllowNewsAndInterests 0
 exit /b 0
 :RESTORE_D
-call :DEL "%POLICY_DSH%" AllowNewsAndInterests
+call :RESTORE_VAL "%POLICY_DSH%" AllowNewsAndInterests REG_DWORD -
+exit /b 0
+
+:: VisualFXSetting 3 = custom. ClearType and thumbnails are left alone.
+:APPLY_V
+call :SET_SAVED "%VFX%" VisualFXSetting REG_DWORD 3
+call :SET_SAVED "%DESK%" UserPreferencesMask REG_BINARY 9012038010000000
+call :SET_SAVED "%DESK%" DragFullWindows REG_SZ 0
+call :SET_SAVED "%DESK%" MenuShowDelay REG_SZ 0
+call :SET_SAVED "%WMET%" MinAnimate REG_SZ 0
+call :SET "%ADV%" TaskbarAnimations 0
+call :SET "%ADV%" ListviewAlphaSelect 0
+call :SET "%ADV%" ListviewShadow 0
+call :SET "%DWM%" EnableAeroPeek 0
+call :SET "%DWM%" AlwaysHibernateThumbnails 0
+call :SET "%PERS%" EnableTransparency 0
+exit /b 0
+:RESTORE_V
+call :RESTORE_VAL "%VFX%" VisualFXSetting REG_DWORD 0
+call :RESTORE_VAL "%DESK%" UserPreferencesMask REG_BINARY 9E1E078012000000
+call :RESTORE_VAL "%DESK%" DragFullWindows REG_SZ 1
+call :RESTORE_VAL "%DESK%" MenuShowDelay REG_SZ 400
+call :RESTORE_VAL "%WMET%" MinAnimate REG_SZ 1
+call :RESTORE_VAL "%ADV%" TaskbarAnimations REG_DWORD 1
+call :RESTORE_VAL "%ADV%" ListviewAlphaSelect REG_DWORD 1
+call :RESTORE_VAL "%ADV%" ListviewShadow REG_DWORD 1
+call :RESTORE_VAL "%DWM%" EnableAeroPeek REG_DWORD 1
+call :RESTORE_VAL "%DWM%" AlwaysHibernateThumbnails REG_DWORD 1
+call :RESTORE_VAL "%PERS%" EnableTransparency REG_DWORD 1
+:: Older versions of this script also turned off ClearType and thumbnails
+call :RESTORE_VAL "%DESK%" FontSmoothing REG_SZ 2
+call :RESTORE_VAL "%ADV%" IconsOnly REG_DWORD 0
+exit /b 0
+
+:APPLY_F
+call :SAVE_VAL "%PWRKEY%" ActiveOverlayAcPowerScheme
+call :SAVE_VAL "%PWRKEY%" ActiveOverlayDcPowerScheme
+reg query "%SAVED%" /v PrevPowerScheme >nul 2>&1
+if errorlevel 1 for /f "tokens=4" %%A in ('powercfg /getactivescheme 2^>nul') do reg add "%SAVED%" /v PrevPowerScheme /t REG_SZ /d "%%A" /f >nul 2>&1
+call :WRITE_POWER_PS
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PWR_PS%" %PERF_GUID% %PERF_GUID%
+set "PWR_ERR=%errorlevel%"
+del /q "%PWR_PS%" >nul 2>&1
+if not "%PWR_ERR%"=="0" (
+    set "ERRMSG=Could not change the Windows 11 power mode."
+    set "FAIL=1"
+    exit /b 0
+)
+powercfg /setactive %HIGH_PLAN% >nul 2>&1
+if errorlevel 1 (
+    set "ERRMSG=The High performance power plan is not available on this PC."
+    set "FAIL=1"
+)
+exit /b 0
+:RESTORE_F
+set "R_AC=%BAL_GUID%"
+set "R_DC=%BAL_GUID%"
+set "R_PLAN=%BAL_PLAN%"
+for /f "tokens=1,3" %%A in ('reg query "%SAVED%" /v ActiveOverlayAcPowerScheme 2^>nul') do if /i "%%A"=="ActiveOverlayAcPowerScheme" if /i not "%%B"=="-" set "R_AC=%%B"
+for /f "tokens=1,3" %%A in ('reg query "%SAVED%" /v ActiveOverlayDcPowerScheme 2^>nul') do if /i "%%A"=="ActiveOverlayDcPowerScheme" if /i not "%%B"=="-" set "R_DC=%%B"
+for /f "tokens=1,3" %%A in ('reg query "%SAVED%" /v PrevPowerScheme 2^>nul') do if /i "%%A"=="PrevPowerScheme" set "R_PLAN=%%B"
+powercfg /setactive %R_PLAN% >nul 2>&1
+if errorlevel 1 (
+    set "ERRMSG=Windows blocked restoring the previous power plan."
+    set "FAIL=1"
+)
+call :WRITE_POWER_PS
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PWR_PS%" %R_AC% %R_DC%
+set "PWR_ERR=%errorlevel%"
+del /q "%PWR_PS%" >nul 2>&1
+if not "%PWR_ERR%"=="0" (
+    set "ERRMSG=Could not restore the Windows 11 power mode."
+    set "FAIL=1"
+)
+if defined FAIL exit /b 0
+reg delete "%SAVED%" /v ActiveOverlayAcPowerScheme /f >nul 2>&1
+reg delete "%SAVED%" /v ActiveOverlayDcPowerScheme /f >nul 2>&1
+reg delete "%SAVED%" /v PrevPowerScheme /f >nul 2>&1
+exit /b 0
+
+:APPLY_G
+call :SET "%BG%" GlobalUserDisabled 1
+exit /b 0
+:RESTORE_G
+call :RESTORE_VAL "%BG%" GlobalUserDisabled REG_DWORD 0
+exit /b 0
+
+:: Stops the SearchIndexer background service to free CPU and disk for users who
+:: do not rely on Windows Search. File search becomes slower as a result; the
+:: service's original start type is saved and restored on undo.
+:APPLY_WI
+call :GET_WI_START
+if defined WI_START (
+    reg query "%SAVED%" /v WSearchStart >nul 2>&1
+    if errorlevel 1 reg add "%SAVED%" /v WSearchStart /t REG_SZ /d "%WI_START%" /f >nul 2>&1
+)
+sc stop WSearch >nul 2>&1
+sc config WSearch start= disabled >nul 2>&1
+if errorlevel 1 (
+    set "ERRMSG=Windows refused the service change. Run as administrator."
+    set "FAIL=1"
+)
+exit /b 0
+:RESTORE_WI
+set "WI_RESTORE=delayed-auto"
+for /f "tokens=1,3" %%A in ('reg query "%SAVED%" /v WSearchStart 2^>nul') do if /i "%%A"=="WSearchStart" set "WI_RESTORE=%%B"
+sc config WSearch start= %WI_RESTORE% >nul 2>&1
+if errorlevel 1 (
+    set "ERRMSG=Windows refused the service change. Run as administrator."
+    set "FAIL=1"
+    exit /b 0
+)
+if /i not "%WI_RESTORE%"=="disabled" sc start WSearch >nul 2>&1
+reg delete "%SAVED%" /v WSearchStart /f >nul 2>&1
+exit /b 0
+
+:GET_WI_START
+set "WI_START="
+for /f "tokens=3,4,5" %%A in ('sc qc WSearch 2^>nul ^| findstr /i /c:"START_TYPE"') do (
+    if /i "%%B"=="AUTO_START" set "WI_START=auto"
+    if /i "%%B"=="AUTO_START" if /i "%%C"=="(DELAYED)" set "WI_START=delayed-auto"
+    if /i "%%B"=="DEMAND_START" set "WI_START=demand"
+    if /i "%%B"=="DISABLED" set "WI_START=disabled"
+)
+exit /b 0
+
+:: Writes a small helper that calls the Windows 11 power mode API (powrprof.dll)
+:WRITE_POWER_PS
+echo param([string]$AcMode, [string]$DcMode) > "%PWR_PS%"
+echo Add-Type -MemberDefinition '[DllImport("powrprof.dll")] public static extern uint PowerSetUserConfiguredACPowerMode(ref Guid g); [DllImport("powrprof.dll")] public static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid g);' -Name PwrMode -Namespace Win32 >> "%PWR_PS%"
+echo $g = [Guid]::new($AcMode) >> "%PWR_PS%"
+echo $a = [Win32.PwrMode]::PowerSetUserConfiguredACPowerMode([ref]$g) >> "%PWR_PS%"
+echo $g = [Guid]::new($DcMode) >> "%PWR_PS%"
+echo $d = [Win32.PwrMode]::PowerSetUserConfiguredDCPowerMode([ref]$g) >> "%PWR_PS%"
+echo if ($a -ne 0 -or $d -ne 0) { exit 1 } >> "%PWR_PS%"
+exit /b 0
+
+:: Saves the old value under SAVED before overwriting it ("-" = did not exist)
+:SET_SAVED
+call :SAVE_VAL "%~1" %~2
+call :SET_T "%~1" %~2 %~3 "%~4"
+exit /b
+
+:SAVE_VAL
+reg query "%SAVED%" /v %~2 >nul 2>&1
+if not errorlevel 1 exit /b 0
+set "SAVED_FOUND="
+for /f "tokens=1,2,*" %%A in ('reg query "%~1" /v %~2 2^>nul') do if /i "%%A"=="%~2" (
+    call :STORE_VAL %~2 %%B "%%C"
+    set "SAVED_FOUND=1"
+)
+if not defined SAVED_FOUND reg add "%SAVED%" /v %~2 /t REG_SZ /d "-" /f >nul 2>&1
+exit /b 0
+
+:STORE_VAL
+set "SV_DATA=%~3"
+if /i "%~2"=="REG_BINARY" set "SV_DATA=%SV_DATA: =%"
+reg add "%SAVED%" /v %~1 /t %~2 /d "%SV_DATA%" /f >nul 2>&1
+exit /b 0
+
+:: %1 key, %2 value, %3 fallback type, %4 fallback data ("-" = delete)
+:RESTORE_VAL
+set "R_FOUND="
+for /f "tokens=1,2,*" %%A in ('reg query "%SAVED%" /v %~2 2^>nul') do if /i "%%A"=="%~2" (
+    call :DO_RESTORE_VAL "%~1" %~2 %%B "%%C"
+    set "R_FOUND=1"
+)
+if not defined R_FOUND call :DO_RESTORE_VAL "%~1" %~2 %~3 "%~4"
+if not defined FAIL reg delete "%SAVED%" /v %~2 /f >nul 2>&1
+exit /b 0
+
+:DO_RESTORE_VAL
+if "%~4"=="-" (
+    call :DEL "%~1" %~2
+    exit /b 0
+)
+set "RV_DATA=%~4"
+if /i "%~3"=="REG_BINARY" set "RV_DATA=%RV_DATA: =%"
+call :SET_T "%~1" %~2 %~3 "%RV_DATA%"
+exit /b 0
+
+:SET_T
+reg add "%~1" /v %~2 /t %~3 /d "%~4" /f >nul 2>&1
+if errorlevel 1 goto FAILED
 exit /b 0
 
 :: =====================================================================
@@ -583,12 +865,11 @@ exit /b 0
 :LABEL
 set "CMD=%~1"
 if /i "%CMD%"=="CLIP_UNDO" (
-    set "QLABEL=Restore clipboard history default (25)"
+    set "QLABEL=Restore previous clipboard history setting"
     exit /b 0
 )
 if /i "%CMD:~0,5%"=="CLIP_" (
-    set "NUM=%CMD:~5%"
-    set "QLABEL=Set clipboard history limit to %NUM% items"
+    set "QLABEL=Set clipboard history limit to %CMD:~5% items"
     exit /b 0
 )
 call set "QLABEL=%%L_%CMD%%%"
@@ -597,7 +878,7 @@ exit /b 0
 
 :INIT_LABELS
 set "L_APPLY_1=Shrink taskbar search box to an icon"
-set "L_RESTORE_1=Restore full taskbar search box"
+set "L_RESTORE_1=Restore taskbar search box"
 set "L_APPLY_2=Hide the Task View button"
 set "L_RESTORE_2=Show the Task View button"
 set "L_APPLY_3=Stop Start menu recommendations"
@@ -615,11 +896,11 @@ set "L_RESTORE_8=Restore Windows 11 right-click menu"
 set "L_APPLY_9=Always show Explorer's upper menu bar"
 set "L_RESTORE_9=Stop always showing Explorer's upper menu bar"
 set "L_APPLY_C=Explorer view basics (extensions, hidden files, This PC)"
-set "L_RESTORE_C=Restore Explorer view defaults"
+set "L_RESTORE_C=Restore Explorer view settings"
 set "L_APPLY_L=Align Start and taskbar icons left"
-set "L_RESTORE_L=Center Start and taskbar icons"
+set "L_RESTORE_L=Restore taskbar alignment"
 set "L_APPLY_I=Show all system tray icons"
-set "L_RESTORE_I=Restore system tray icon defaults"
+set "L_RESTORE_I=Restore system tray icon settings"
 set "L_APPLY_W=Hide the taskbar Widgets button"
 set "L_RESTORE_W=Show the taskbar Widgets button"
 set "L_APPLY_K=Remove Web Experience Pack (News, Weather)"
@@ -632,45 +913,44 @@ set "L_APPLY_M=Add 'Copy to...' and 'Move to...' (admin)"
 set "L_RESTORE_M=Remove 'Copy to...' and 'Move to...' (admin)"
 set "L_APPLY_D=Disable Widgets by policy (admin)"
 set "L_RESTORE_D=Restore Widgets policy (admin)"
+set "L_APPLY_V=Reduce visual effects"
+set "L_RESTORE_V=Restore previous visual effects"
+set "L_APPLY_F=Best performance power mode and High performance power plan"
+set "L_RESTORE_F=Restore previous power mode and power plan"
+set "L_APPLY_G=Stop background apps"
+set "L_RESTORE_G=Restore background apps"
+set "L_APPLY_WI=Disable Windows Search indexing (admin)"
+set "L_RESTORE_WI=Restore Windows Search indexing (admin)"
 exit /b 0
 
 :: =====================================================================
 ::  HELPERS
 :: =====================================================================
 
+:: DWORD write that saves the old value first
 :SET
+call :SAVE_VAL "%~1" %2
 reg add "%~1" /v %2 /t REG_DWORD /d %3 /f >nul 2>&1
-if errorlevel 1 (
-    set "ERRMSG=Windows refused a registry change. Nothing else was done."
-    exit /b 1
-)
-set "CHANGED=1"
+if errorlevel 1 goto FAILED
 exit /b 0
 
 :DEL
 reg query "%~1" /v %2 >nul 2>&1
 if errorlevel 1 exit /b 0
 reg delete "%~1" /v %2 /f >nul 2>&1
-if errorlevel 1 (
-    set "ERRMSG=Windows refused a registry change. Nothing else was done."
-    exit /b 1
-)
-set "CHANGED=1"
+if errorlevel 1 goto FAILED
 exit /b 0
 
 :DEL_KEY
 reg query "%~1" >nul 2>&1
 if errorlevel 1 exit /b 0
 reg delete "%~1" /f >nul 2>&1
-if errorlevel 1 (
-    set "ERRMSG=Windows refused a registry change. Nothing else was done."
-    exit /b 1
-)
-set "CHANGED=1"
+if errorlevel 1 goto FAILED
 exit /b 0
 
-:SYS_FAIL
-set "ERRMSG=Windows refused a system-wide change. Run as administrator."
+:FAILED
+set "ERRMSG=Windows refused a change. Some items may not be applied."
+set "FAIL=1"
 exit /b 1
 
 :CONFIRM
@@ -684,36 +964,20 @@ exit /b 1
 echo.
 echo Some changes show only after Explorer restarts or you sign out.
 echo.
-echo ======================================
-echo   File Explorer Restart Options
-echo ======================================
+echo   1. Restart Explorer now (open folder windows will close)
+echo   2. Don't restart anything
 echo.
-echo   1. Restart Explorer now
-echo   2. Restart Explorer now (FORCE)
-echo   3. Don't restart anything
-echo.
-choice /c 123 /n /m "Select an option (1, 2, or 3): "
-echo.
+choice /c 12 /n /m "Select an option (1 or 2): "
 if errorlevel 255 goto NORESTART
-if errorlevel 3 goto NORESTART
-if errorlevel 2 goto FORCE
-if errorlevel 1 goto NORMAL
-goto NORESTART
-:NORMAL
-echo Restarting Explorer (polite)...
-taskkill /im explorer.exe >nul 2>&1
-goto START_SHELL
-:FORCE
-echo Restarting Explorer (FORCE)...
+if errorlevel 2 goto NORESTART
+echo Restarting Explorer...
 taskkill /f /im explorer.exe >nul 2>&1
-:START_SHELL
 timeout /t 2 /nobreak >nul 2>&1
 tasklist /fi "imagename eq explorer.exe" 2>nul | find /i "explorer.exe" >nul
 if errorlevel 1 start "" explorer.exe
-goto END_RESTART
+exit /b 0
 :NORESTART
 echo Explorer will restart on next reboot or sign-out.
-:END_RESTART
 exit /b 0
 
 :: ---------------------- Status detection ----------------------
@@ -745,7 +1009,6 @@ call :CHECK "%ADV%" AlwaysShowMenus 0x1 S9
 call :INIT_STATE SC
 call :CHECK "%ADV%" HideFileExt 0x0 SC
 call :CHECK "%ADV%" Hidden 0x1 SC
-call :CHECK "%ADV%" ShowSuperHidden 0x1 SC
 call :CHECK "%ADV%" LaunchTo 0x1 SC
 call :CHECK "%ADV%" ShowSyncProviderNotifications 0x0 SC
 call :CHECK "%EXPL%" ShowRecent 0x0 SC
@@ -762,9 +1025,11 @@ if not errorlevel 1 (
 
 call :INIT_STATE SW
 call :CHECK "%ADV%" TaskbarDa 0x0 SW
-set "SK=[ ]"
+
+:: [x] means the package is REMOVED
+set "SK=[x]"
 powershell -NoProfile -Command "if (Get-AppxPackage -Name $env:PKG) { exit 0 } else { exit 1 }" >nul 2>&1
-if not errorlevel 1 set "SK=[x]"
+if not errorlevel 1 set "SK=[ ]"
 
 set "CLIP_STATE=default (25)"
 set "CLIPVAL="
@@ -787,6 +1052,29 @@ if not errorlevel 1 reg query "%HKCR_MOVE%" >nul 2>&1
 if not errorlevel 1 set "SM=[x]"
 call :INIT_STATE SD
 call :CHECK "%POLICY_DSH%" AllowNewsAndInterests 0x0 SD
+
+call :INIT_STATE SV
+call :CHECK "%VFX%" VisualFXSetting 0x3 SV
+call :CHECK "%DESK%" DragFullWindows 0 SV
+call :CHECK "%DESK%" MenuShowDelay 0 SV
+call :CHECK "%WMET%" MinAnimate 0 SV
+call :CHECK "%ADV%" TaskbarAnimations 0x0 SV
+call :CHECK "%ADV%" ListviewAlphaSelect 0x0 SV
+call :CHECK "%ADV%" ListviewShadow 0x0 SV
+call :CHECK "%DWM%" EnableAeroPeek 0x0 SV
+call :CHECK "%DWM%" AlwaysHibernateThumbnails 0x0 SV
+call :CHECK "%PERS%" EnableTransparency 0x0 SV
+
+set "SF=[x]"
+for /f "tokens=4" %%A in ('powercfg /getactivescheme 2^>nul') do if /i not "%%A"=="%HIGH_PLAN%" set "SF=[ ]"
+call :CHECK "%PWRKEY%" ActiveOverlayAcPowerScheme %PERF_GUID% SF
+call :CHECK "%PWRKEY%" ActiveOverlayDcPowerScheme %PERF_GUID% SF
+
+call :INIT_STATE SG
+call :CHECK "%BG%" GlobalUserDisabled 0x1 SG
+
+call :INIT_STATE SWI
+for /f "tokens=3,4" %%A in ('sc qc WSearch 2^>nul ^| findstr /i /c:"START_TYPE"') do if /i not "%%B"=="DISABLED" set "SWI=[ ]"
 exit /b 0
 
 :INIT_STATE
