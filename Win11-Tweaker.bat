@@ -1,6 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-title Windows 11 - One-File Tweak Menu
+set "VER=2.0 (2026-12-28)"
+title Windows 11 - One-File Tweak Menu %VER%
 color 0B
 
 :: =====================================================================
@@ -57,7 +58,7 @@ call :SHOW_STATES
 :MENU
 cls
 echo =====================================================================
-echo              WINDOWS 11 - ONE-FILE TWEAK MENU
+echo              WINDOWS 11 - ONE-FILE TWEAK MENU  %VER%
 echo =====================================================================
 echo   [x] = applied     [ ] = not applied     (preview includes pending)
 echo   Pick as many as you like; nothing changes until you choose x.
