@@ -20,7 +20,7 @@ Names ending in `- System` need administrator rights and apply to the whole PC. 
 
 ### Win11-Tweaker.bat
 
-One self-contained menu containing all the tweaks below, with status display and undo. You can use it instead of downloading individual files. It also has a **Speed / Performance** section: minimum visual effects, full-performance power mode and plan (cancels power saving), stop background apps, and turning off Windows Search indexing (for systems that don't use Search), plus a bulk key to queue all four. Each option restores your previous settings on undo.
+One self-contained menu containing all the tweaks below, with status display and undo. You can use it instead of downloading individual files. It also has a **Speed / Performance** section: minimum visual effects, full-performance power mode and plan (cancels power saving), stop background apps, and turning off Windows Search indexing (for systems that don't use Search), plus a bulk key to queue all four. Each option restores your previous settings on undo. It can also create a **Win10 Tools** folder on the Desktop with shortcuts to classic Control Panel tools.
 
 ### RegImport-Menu.bat
 

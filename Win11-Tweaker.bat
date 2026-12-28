@@ -44,7 +44,7 @@ set "HIGH_PLAN=8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
 set "BAL_PLAN=381b4222-f694-41f0-9685-ff5bb260df2e"
 set "STORE_ID=9MSSGKG348SP"
 set "PKG=MicrosoftWindows.Client.WebExperience"
-set "KEYS=123456789abcdefghijklmnopvwxyz"
+set "KEYS=123456789abcdefghijklmnopqvwxyz"
 set "ERRMSG="
 set "ANYFAIL="
 call :RESET_QUEUE
@@ -92,6 +92,9 @@ echo   --- OTHER ---
 echo    j. Clipboard history limit (currently: %CLIP_STATE%)
 echo    k. God Mode folder (instructions)
 echo.
+echo   --- WIN10 TOOLS ---
+echo    q. Create the "Win10 Tools" shortcut folder on the Desktop (runs right away)
+echo.
 echo   --- SPEED / PERFORMANCE ---
 echo    l. %SV% Reduce visual effects (keeps ClearType and thumbnails)
 echo    m. %SF% Max performance power (more heat, shorter battery life)
@@ -109,7 +112,7 @@ echo.
 if %QCOUNT% GTR 0 call :SHOW_MENU_PENDING
 if defined ERRMSG echo   %ERRMSG%
 set "ERRMSG="
-choice /c 123456789abcdefghijklmnopvwxyz /n /m "Your choice: "
+choice /c 123456789abcdefghijklmnopqvwxyz /n /m "Your choice: "
 set "PICK=%errorlevel%"
 if %PICK%==0 goto QUIT
 if %PICK%==255 goto QUIT
@@ -248,6 +251,9 @@ call :QUEUE_CLIP
 exit /b 0
 :QA_k
 call :SHOW_GODMODE
+exit /b 0
+:QA_q
+call :WIN10_TOOLS
 exit /b 0
 :QA_l
 call :TOGGLE APPLY_V RESTORE_V SV 0
@@ -414,10 +420,9 @@ exit /b 0
 
 :DO_CLIP
 if /i "%CMD%"=="CLIP_UNDO" goto DO_CLIP_UNDO
-reg add "%SAVED%" /v Did_CLIP /t REG_SZ /d 1 /f >nul 2>&1
 call :SET "%CLIP%" EnableClipboardHistory 1
 call :SET "%CLIP%" MaximumHistorySize %CMD:~5%
-if defined FAIL set "ANYFAIL=1"
+if defined FAIL (set "ANYFAIL=1") else reg add "%SAVED%" /v Did_CLIP /t REG_SZ /d 1 /f >nul 2>&1
 exit /b 0
 :DO_CLIP_UNDO
 call :RESTORE_VAL "%CLIP%" MaximumHistorySize REG_DWORD -
@@ -600,6 +605,26 @@ exit /b 0
 set "SKIP=1"
 start "" "ms-windows-store://pdp/?productid=%STORE_ID%"
 echo Opened the Microsoft Store listing. Install it there.
+exit /b 0
+
+:: Shortcuts to classic tools, as "Name=program arguments" separated by ";"
+:: Delete the folder to remove them.
+:WIN10_TOOLS
+set "W10=Network Adapters=control.exe ncpa.cpl"
+set "W10=%W10%;Network and Sharing Center=control.exe /name Microsoft.NetworkAndSharingCenter"
+set "W10=%W10%;Control Panel=control.exe"
+set "W10=%W10%;Sound=control.exe mmsys.cpl"
+set "W10=%W10%;Power Options=control.exe powercfg.cpl"
+set "W10=%W10%;Programs and Features=control.exe appwiz.cpl"
+set "W10=%W10%;Printers=explorer.exe shell:::{2227A280-3AEA-1069-A2DE-08002B30309D}"
+set "W10=%W10%;Device Manager=mmc.exe devmgmt.msc"
+set "W10=%W10%;System Properties=SystemPropertiesAdvanced.exe"
+set "W10=%W10%;User Accounts=netplwiz.exe"
+set "W10=%W10%;Desktop Icons=control.exe desk.cpl,,0"
+echo.
+powershell -NoProfile -Command "try { $ErrorActionPreference = 'Stop'; $d = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Win10 Tools'; $null = New-Item -ItemType Directory -Force -Path $d; $s = New-Object -ComObject WScript.Shell; foreach ($i in $env:W10 -split ';') { $n, $c = $i -split '=', 2; $t, $a = $c -split ' ', 2; $l = $s.CreateShortcut((Join-Path $d ($n + '.lnk'))); $l.TargetPath = (Get-Command $t).Source; $l.Arguments = [string]$a; $l.Save() }; Write-Host ('Shortcuts created in ' + $d) } catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 set "ERRMSG=Could not create the Win10 Tools shortcuts."
+pause
 exit /b 0
 
 :SHOW_GODMODE
