@@ -42,9 +42,11 @@ set "PERF_GUID=ded574b5-45a0-4f42-8737-46345c09c238"
 set "BAL_GUID=00000000-0000-0000-0000-000000000000"
 set "HIGH_PLAN=8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
 set "BAL_PLAN=381b4222-f694-41f0-9685-ff5bb260df2e"
+set "POLICY_CO=HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot"
+set "CO_STORE=XP9CXNGPPJ97XX"
 set "STORE_ID=9MSSGKG348SP"
 set "PKG=MicrosoftWindows.Client.WebExperience"
-set "KEYS=123456789abcdefghijklmnopqvwxyz"
+set "KEYS=123456789abcdefghijklmnopqrvwxyz"
 set "ERRMSG="
 set "ANYFAIL="
 call :RESET_QUEUE
@@ -100,9 +102,10 @@ echo    l. %SV% Reduce visual effects (keeps ClearType and thumbnails)
 echo    m. %SF% Max performance power (more heat, shorter battery life)
 echo    n. %SG% Stop background apps (little effect on Windows 11)
 echo    p. %SWI% Turn off Windows Search indexing (when you don't use Search)
+echo    r. %SCO% Remove Copilot (frees memory; may return after Windows updates)
 echo.
 echo   --- BULK ---
-echo    o. Queue all four speed optimizations
+echo    o. Queue four speed tweaks (excludes Copilot removal)
 echo    v. Queue all seven clutter fixes
 echo    w. Queue undo of everything this script applied
 echo    x. Apply queued changes now (%QCOUNT% pending)
@@ -112,7 +115,7 @@ echo.
 if %QCOUNT% GTR 0 call :SHOW_MENU_PENDING
 if defined ERRMSG echo   %ERRMSG%
 set "ERRMSG="
-choice /c 123456789abcdefghijklmnopqvwxyz /n /m "Your choice: "
+choice /c 123456789abcdefghijklmnopqrvwxyz /n /m "Your choice: "
 set "PICK=%errorlevel%"
 if %PICK%==0 goto QUIT
 if %PICK%==255 goto QUIT
@@ -267,6 +270,9 @@ exit /b 0
 :QA_p
 call :TOGGLE APPLY_WI RESTORE_WI SWI 1
 exit /b 0
+:QA_r
+call :TOGGLE APPLY_CO RESTORE_CO SCO 0
+exit /b 0
 :QA_o
 call :QUEUE_CMD APPLY_V SV "[x]" 0
 call :QUEUE_CMD APPLY_F SF "[x]" 0
@@ -282,7 +288,7 @@ echo This queues an undo for each item this script has applied.
 call :CONFIRM
 if errorlevel 1 exit /b 1
 for %%I in (1 2 3 4 5 6 7 8 9 C L I W V F G) do call :UNDO_IF %%I 0
-for %%I in (S N M D WI) do call :UNDO_IF %%I 1
+for %%I in (S N M D WI CO) do call :UNDO_IF %%I 1
 reg query "%SAVED%" /v Did_CLIP >nul 2>&1
 if not errorlevel 1 (
     call :QUEUE_CMD CLIP_UNDO CLQ "[ ]" 0
@@ -803,6 +809,40 @@ for /f "tokens=3,4,5" %%A in ('sc qc WSearch 2^>nul ^| findstr /i /c:"START_TYPE
 )
 exit /b 0
 
+:: Stops Copilot and uninstalls the app to free memory and background CPU.
+:: The legacy policy also hides the old integrated Copilot pane on older builds.
+:APPLY_CO
+taskkill /f /im copilotapp.exe /im copilotapphost.exe /im copilot-runtime.exe >nul 2>&1
+call :SET "%POLICY_CO%" TurnOffWindowsCopilot 1
+call :REMOVE_COPILOT
+if defined FAIL (
+    set "ANYFAIL=1"
+    set "FAIL="
+    call :RESTORE_VAL "%POLICY_CO%" TurnOffWindowsCopilot REG_DWORD -
+    set "FAIL=1"
+    set "ERRMSG=Could not uninstall Copilot. Remove it in Settings, Apps, Installed apps."
+    exit /b 0
+)
+exit /b 0
+:REMOVE_COPILOT
+where winget >nul 2>&1
+if not errorlevel 1 (
+    winget uninstall --id "ARP\Machine\X86\Microsoft Copilot" --exact --silent --disable-interactivity >nul 2>&1
+    if not errorlevel 1 exit /b 0
+    winget uninstall --name "Microsoft Copilot" --exact --silent --disable-interactivity >nul 2>&1
+    if not errorlevel 1 exit /b 0
+)
+powershell -NoProfile -Command "try { $p = Get-AppxPackage -Name Microsoft.Copilot; if ($p) { $p | Remove-AppxPackage -ErrorAction Stop; exit 0 }; exit 1 } catch { exit 1 }" >nul 2>&1
+if not errorlevel 1 exit /b 0
+call :FAILED
+exit /b 1
+:RESTORE_CO
+call :RESTORE_VAL "%POLICY_CO%" TurnOffWindowsCopilot REG_DWORD -
+set "SKIP=1"
+start "" "ms-windows-store://pdp/?productid=%CO_STORE%"
+echo Opened the Microsoft Store listing for Copilot. Install it there if wanted.
+exit /b 0
+
 :: Writes a small helper that calls the Windows 11 power mode API (powrprof.dll)
 :WRITE_POWER_PS
 echo param([string]$AcMode, [string]$DcMode) > "%PWR_PS%"
@@ -947,6 +987,8 @@ set "L_APPLY_G=Stop background apps"
 set "L_RESTORE_G=Restore background apps"
 set "L_APPLY_WI=Disable Windows Search indexing (admin)"
 set "L_RESTORE_WI=Restore Windows Search indexing (admin)"
+set "L_APPLY_CO=Remove Copilot to free memory and background CPU"
+set "L_RESTORE_CO=Restore Copilot policy (reinstall from Store if wanted)"
 exit /b 0
 
 :: =====================================================================
@@ -1101,6 +1143,12 @@ call :CHECK "%BG%" GlobalUserDisabled 0x1 SG
 
 call :INIT_STATE SWI
 for /f "tokens=3,4" %%A in ('sc qc WSearch 2^>nul ^| findstr /i /c:"START_TYPE"') do if /i not "%%B"=="DISABLED" set "SWI=[ ]"
+
+call :INIT_STATE SCO
+if exist "%ProgramFiles(x86)%\Microsoft\Copilot\Application\copilotapp.exe" set "SCO=[ ]"
+if exist "%ProgramFiles%\Microsoft\Copilot\Application\copilotapp.exe" set "SCO=[ ]"
+powershell -NoProfile -Command "if (Get-AppxPackage -Name Microsoft.Copilot) { exit 0 } else { exit 1 }" >nul 2>&1
+if not errorlevel 1 set "SCO=[ ]"
 exit /b 0
 
 :INIT_STATE
